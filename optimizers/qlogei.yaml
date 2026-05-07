@@ -1,0 +1,13 @@
+name: qLogEI
+src_file: python_packages/agents/qlogei.py
+random_seed: 114514
+param:
+  max_sim: 0
+  max_iter: 200
+  num_parallel: 4
+  start_sim: 0
+  start_iter: 9
+  # algorithm_parameters
+  num_restarts: 4 # Like num_actor in speedy
+  raw_samples: 256 # Like batch_size in speedy but in fact initial random samples
+  replay_buffer_size: 1e6

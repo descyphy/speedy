@@ -1,0 +1,29 @@
+# Configuration for Speedy
+name: MAOpt
+src_file: python_packages/agents/maopt.py
+random_seed: 114514
+param:
+    max_sim: 0
+    max_iter: 500
+    num_parallel: 4
+    start_sim: 0
+    start_iter: 9
+    use_init_des: false
+    orig_reward: true
+    lambda_coef: 100
+    replay_buffer_size: 1e6
+    batch_size: 256
+    elite_size: 256
+    grad_step: 10 # Paper doesn't disclose
+    actor_param:
+        num_actor: 4
+        num_layer: 4
+        num_width: 16
+        grad_freq: 1
+        learning_rate: 3e-4
+    critic_param: # Number of critic will only be one
+        load_file: null
+        num_layer: 4
+        num_width: 2048
+        grad_freq: 1
+        learning_rate: 3e-4

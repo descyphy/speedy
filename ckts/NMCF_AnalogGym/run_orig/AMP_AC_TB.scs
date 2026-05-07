@@ -1,0 +1,72 @@
+// ckts/NMCF_AnalogGym/run_orig/AMP_AC_TB.scs generated on:
+//     May 04 23:30:16 2026
+//
+// Point Netlist Generated on: May  4 23:30:16 2026
+// Generated for: spectre
+// Design Netlist Generated on: May  4 23:30:15 2026
+// Design library name: AnalogGym_gpdk045_share
+// Design cell name: AMP_AC_TB
+// Design view name: schematic
+simulator lang=spectre
+global 0
+parameters temperature=27 vid=0
+include "/bwrcq/commercial/cds99/GPDK/gpdk045_v_6_0/gpdk045/../models/spectre/gpdk045.scs" section=mc
+include "des.scs"
+include "dut.scs"
+
+// Library name: analogLib
+// Cell name: ideal_balun
+// View name: schematic
+subckt ideal_balun d c p n
+    K0 (d 0 p c) transformer n1=2
+    K1 (d 0 c n) transformer n1=2
+ends ideal_balun
+// End of subcircuit definition.
+
+// Library name: AnalogGym_gpdk045_share
+// Cell name: AMP_AC_TB
+// View name: schematic
+V3 (net3 vcm) vsource mag=1 type=dc
+V6 (net8 vdd) vsource mag=1 type=dc
+V2 (vcm vss) vsource dc=900.0m type=dc
+V4 (vdd vss) vsource dc=1.8 type=dc
+V1 (vss 0) vsource dc=0 type=dc
+V0 (net11 net10) vsource dc=vid mag=1 type=dc
+I8 (net1 net3 net5 net4) ideal_balun
+I1 (net11 vcm vdm_inn vdm_inp) ideal_balun
+I5 (net12 vcm net7 net6) ideal_balun
+C2 (net2 vss) dcblock c=1u
+C5 (net14 vss) dcblock c=1u
+C0 (net15 vss) dcblock c=1u
+L1 (net2 vcm_out) dcfeed l=1u
+L2 (net14 vpwr_out) dcfeed l=1u
+L0 (net15 vdm_out) dcfeed l=1u
+E0 (net1 vss net2 vcm) vcvs gain=1000.0 min=-100m max=100m
+E1 (net10 vss net15 vcm) vcvs gain=1000.0 min=-100m max=100m
+E2 (net12 vss net14 vcm) vcvs gain=1000.0 min=-100m max=100m
+IPRB1 (vdd net18) iprobe
+IPRB0 (net13 net9) iprobe
+I0 (net18 vdm_inn vdm_inp vdm_out vss) Leung_NMCF_Pin_3
+I6 (net8 net7 net6 vpwr_out vss) Leung_NMCF_Pin_3
+I2 (vdd net5 net4 vcm_out vss) Leung_NMCF_Pin_3
+I3 (vdd net9 vcm net13 vss) Leung_NMCF_Pin_3
+C6 (vcm_out vss) capacitor c=100p
+C1 (vdm_out vss) capacitor c=100p
+C4 (vpwr_out vss) capacitor c=100p
+C3 (net9 vss) capacitor c=100p
+simulatorOptions options psfversion="1.4.0" reltol=1e-3 vabstol=1e-6 \
+    iabstol=1e-12 temp=27 tnom=27 scalem=1.0 scale=1.0 gmin=1e-12 rforce=1 \
+    maxnotes=5 maxwarns=5 digits=5 cols=80 pivrel=1e-3 \
+    sensfile="../psf/sens.output" checklimitdest=psf 
+stb stb start=1 stop=1G probe=IPRB0 localgnd=vss annotate=status 
+ac ac start=1 stop=1G annotate=status 
+dcOp dc write="spectre.dc" maxiters=150 maxsteps=10000 annotate=status
+dcOpInfo info what=oppoint where=rawfile
+noise ( vdm_out vss ) noise start=1 stop=1M iprobe=V0 annotate=status 
+modelParameter info what=models where=rawfile
+element info what=inst where=rawfile
+outputParameter info what=output where=rawfile
+designParamVals info what=parameters where=rawfile
+primitives info what=primitives where=rawfile
+subckts info what=subckts where=rawfile
+saveOptions options save=allpub

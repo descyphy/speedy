@@ -1,0 +1,28 @@
+# A YAML file to set up some pdk information
+
+tech_name: gpdk045_ext # Only allows suffix: _ext
+tech_grid_size: 5n
+tech_ext_dir: ./cadence/gpdk045_ext
+tech_lib_dict:
+    mos2v_ext: &mos2v_ext
+        l_rng: [150n, 10u]
+        fw_rng: [320n, 10u]
+        nf_rng: [1, 100]
+        multi_rng: [1, 100]
+        l_def_value: 150n 
+        w_def_value: 320n 
+        multi_def_value: 1 
+        fw_th: 1u
+        nf_lst: 
+            [1, 2, 4, 8, 16, 32, 64, 100]
+tech_pcell_dict:
+    nmos2v_ext:
+        <<: *mos2v_ext
+    pmos2v_ext:
+        <<: *mos2v_ext
+tech_cdf_map:
+    l: l
+    fw: fw
+    nf: fingers
+    multi: m
+    

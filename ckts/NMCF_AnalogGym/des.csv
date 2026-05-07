@@ -1,0 +1,14 @@
+name,unit,min_value,max_value,min_search,max_search,init_value,pcell,pcell_param
+cc1,F,,,,,1p,cap,
+cc2,F,,,,,1p,cap,
+iref,A,,,,,10u,idc,
+lb,m,,,,,150n,nmos2v_ext,l
+lin,m,,,,,150n,pmos2v_ext,l
+multi1,,1,10,,,1,pmos2v_ext,multi
+multi2,,1,10,,,1,nmos2v_ext,multi
+multi3,,1,10,,,1,nmos2v_ext,multi
+multi4,,1,10,,,1,nmos2v_ext,multi
+multi5,,1,10,,,1,nmos2v_ext,multi
+wbn,m,,,,,320n,nmos2v_ext,w
+wbp,m,,,,,320n,pmos2v_ext,w
+win,m,,,,,320n,pmos2v_ext,w

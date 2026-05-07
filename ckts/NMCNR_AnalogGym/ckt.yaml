@@ -1,0 +1,12 @@
+# ckts/NMCNR_AnalogGym/ckt.yaml generated on:
+#     May 04 23:38:28 2026
+
+# Simulation configuration for NMCNR_AnalogGym
+name: NMCNR_AnalogGym
+src_dir: ./ckts/NMCNR_AnalogGym
+sim_dir: /tools/scratch/cyyao/aopt_gpdk045/platform/NMCNR_AnalogGym
+des_csv: des.csv
+meas_csv: meas.csv
+tests: # Setup up testbench file names
+    - AMP_AC_TB
+max_time: [0, 5, 0] # h, m, s

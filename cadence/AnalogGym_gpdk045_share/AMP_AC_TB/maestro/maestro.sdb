@@ -1,0 +1,208 @@
+<?xml version="1.0"?>
+<setupdb version="7">maestro
+	<active>Active Setup
+		<jobcontrolmode>LSCS</jobcontrolmode>
+		<corners>
+			<corner enabled="1">_default</corner>
+		</corners>
+		<sharedvarinfo></sharedvarinfo>
+		<overwritehistory>0</overwritehistory>
+		<tests>
+			<test enabled="1">AMP_AC_TB
+				<tool>ADE</tool>
+				<tooloptions>
+					<option>cell
+						<value>AMP_AC_TB</value>
+					</option>
+					<option>lib
+						<value>AnalogGym_gpdk045_share</value>
+					</option>
+					<option>path
+						<value>$AXL_SETUPDB_DIR</value>
+					</option>
+					<option>sim
+						<value>spectre</value>
+					</option>
+					<option>view
+						<value>schematic</value>
+					</option>
+					<option>state
+						<value>active</value>
+					</option>
+				</tooloptions>
+				<vars>
+					<var>vid
+						<value>0</value>
+					</var>
+				</vars>
+				<outputs>
+					<output>acm_freq
+						<evalType>point</evalType>
+					</output>
+					<output>temp
+						<evalType>point</evalType>
+					</output>
+					<output>adm
+						<evalType>point</evalType>
+					</output>
+					<output>acm
+						<evalType>point</evalType>
+					</output>
+					<output>CMRR
+						<evalType>point</evalType>
+					</output>
+					<output>((vfreq('ac "/op_pwr") + vfreq('ac "/on_cm")) / 2)
+						<evalType>point</evalType>
+					</output>
+					<output>apwr_freq
+						<evalType>point</evalType>
+					</output>
+					<output>apwr
+						<evalType>point</evalType>
+					</output>
+					<output>PSRR
+						<evalType>point</evalType>
+					</output>
+					<output>cross(mag(adm_freq) "1" 1 "fall" nil nil nil)
+						<evalType>point</evalType>
+					</output>
+					<output>cross(dB20(adm_freq) "0" 1 "fall" nil nil nil)
+						<evalType>point</evalType>
+					</output>
+					<output>UGF
+						<evalType>point</evalType>
+					</output>
+					<output>dB20(adm_freq)
+						<evalType>point</evalType>
+					</output>
+					<output>(v("/op_dm" ?result "dc") - v("/on_dm" ?result "dc"))
+						<evalType>point</evalType>
+					</output>
+					<output>rmsNoise(1000 1000000000)
+						<evalType>point</evalType>
+					</output>
+					<output>vid_dc
+						<evalType>point</evalType>
+					</output>
+					<output>gain_dc
+						<evalType>point</evalType>
+					</output>
+					<output>(2 * cross(gain_to_vod "1000" 1 "either" nil nil nil))
+						<evalType>point</evalType>
+					</output>
+					<output>nil
+						<evalType>point</evalType>
+					</output>
+					<output>idc
+						<evalType>point</evalType>
+					</output>
+					<output>pwr_dc
+						<evalType>point</evalType>
+					</output>
+					<output>FoM
+						<evalType>point</evalType>
+					</output>
+					<output>adm_freq_dB
+						<evalType>point</evalType>
+					</output>
+					<output>(2 * cross(gain_to_vod "10000" 1 "either" nil nil nil))
+						<evalType>point</evalType>
+					</output>
+					<output>id_bound
+						<evalType>point</evalType>
+					</output>
+					<output>value(vod_dc id_bound)
+						<evalType>point</evalType>
+					</output>
+					<output>(value(vod_dc id_bound) * 2)
+						<evalType>point</evalType>
+					</output>
+					<output>adm_ac
+						<evalType>point</evalType>
+					</output>
+					<output>rmsNoise(1 1000000)
+						<evalType>point</evalType>
+					</output>
+					<output>rmsNoise(1 1000000.0)
+						<evalType>point</evalType>
+					</output>
+					<output>rmsNoise
+						<evalType>point</evalType>
+					</output>
+					<output>rmsNoise(10 1000000)
+						<evalType>point</evalType>
+					</output>
+					<output>sqrt(integ(out_noise 1 1000000 " "))
+						<evalType>point</evalType>
+					</output>
+				</outputs>
+			</test>
+		</tests>
+		<extensions>
+			<extension>Parasitics
+				<callback>_parSetupDBExtensionCB</callback>
+				<iconvalue></iconvalue>
+				<icontype></icontype>
+			</extension>
+		</extensions>
+		<currentmode>Single Run, Sweeps and Corners</currentmode>
+		<checksasserts netlist="0">
+			<test netlist="0" netlistscope="all">DAC26_CYY_OTA_2STAGE_TB_1</test>
+			<test netlist="0" netlistscope="all">DAC26_CYY_OTA_FOLDEDCASCODE_TB_1</test>
+			<test netlist="0" netlistscope="all">AMP_AC_TB</test>
+			<test netlist="0" netlistscope="all">AnalogGym_gpdk045_share_AMP_DC_TB_1</test>
+		</checksasserts>
+		<plottingoptions>
+			<plottingoption>waveformtemplate
+				<value>(None)</value>
+			</plottingoption>
+			<plottingoption>plottingmode
+				<value>Replace</value>
+			</plottingoption>
+			<plottingoption>plottype
+				<value>None</value>
+			</plottingoption>
+			<plottingoption>usewaveformtemplate
+				<value>no</value>
+			</plottingoption>
+			<plottingoption>useMaestroPlottingTemplate
+				<value>yes</value>
+			</plottingoption>
+			<plottingoption>allplottingtemplates
+				<value></value>
+			</plottingoption>
+			<plottingoption>defaultplottingtemplate
+				<value></value>
+			</plottingoption>
+			<plottingoption>distributedplot_enabled
+				<value>no</value>
+			</plottingoption>
+		</plottingoptions>
+		<exploreroptions>
+			<exploreroption>waveformtemplate
+				<value>(None)</value>
+			</exploreroption>
+		</exploreroptions>
+		<incrementalsimsetup>
+			<useincremental>0</useincremental>
+			<reusenetlist>0</reusenetlist>
+			<reusesaverunhist>0</reusesaverunhist>
+			<copyreferenceresults>1</copyreferenceresults>
+		</incrementalsimsetup>
+		<overwritehistoryname>ExplorerRun.0</overwritehistoryname>
+		<jobpolicyname>Maestro Default</jobpolicyname>
+		<netlistjobpolicyname>Netlisting Default</netlistjobpolicyname>
+		<allcornersenabled>1</allcornersenabled>
+		<disabledtests></disabledtests>
+		<resultsviews>
+			<resultsview>outputSetup</resultsview>
+		</resultsviews>
+		<useresultsviewfilters>
+			<useresultsviewfilter>outputSetup
+				<value></value>
+			</useresultsviewfilter>
+		</useresultsviewfilters>
+	</active>
+	<history>History
+	</history>
+</setupdb>

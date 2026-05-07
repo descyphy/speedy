@@ -1,0 +1,15 @@
+
+envLoadFile( "./.cdsenv" ) 
+envSetVal("asimenv.startup" "projectDir" 'string getShellEnvVar( "SPECTRE_SIM_DIR" ) )
+
+ddsOpenLibManager()
+
+; PDK packages
+pdkLibs = list( "basic" )
+system( "python scripts/platform/create_pdk_ext.py pdk/analogLib.yaml" )
+hiRegTimer( "load( \"SKILL/analogLib.il\" )" 10 )
+system( "python scripts/platform/create_pdk_ext.py pdk/gpdk045_ext.yaml" )
+hiRegTimer( "load( \"SKILL/gpdk045_ext.il\" )" 10 )
+
+; Platform
+hiRegTimer( "load( \"SKILL/platform.il\" )" 10 )

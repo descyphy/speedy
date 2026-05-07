@@ -1,0 +1,12 @@
+license	VLSL_UseNextLicense	string	"always"
+license	VLSXL_UseNextLicense	string	"always"
+license	ADEL_UseNextLicense	string	"always"
+license	ADEXL_UseNextLicense	string	"always"
+license	VSEL_UseNextLicense	string	"always"
+asimenv.startup	simulator	string	"spectre"
+; Allows you to use multibit buses in stimulus files [#in_bits<0>], [#in_bits<1>], etc
+asimenv         mappingMode     string  "oss"
+
+; have CDF term Order update whenever the symbol is updated
+auCore.misc     updateCDFtermOrder boolean t
+ihdl            maxNetNameLength   int  16000

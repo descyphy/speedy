@@ -1,0 +1,19 @@
+# A YAML file to set up some pdk information
+
+tech_name: analogLib
+tech_pcell_dict:
+    res:
+        min_value: 10
+        max_value: 1M
+        def_value: 1k
+        tech_cdf_map: r
+    cap:
+        min_value: 0.01p
+        max_value: 100p
+        def_value: 1p
+        tech_cdf_map: c
+    idc:
+        min_value: 1u
+        max_value: 10m
+        def_value: 10u
+        tech_cdf_map: idc

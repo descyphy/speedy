@@ -1,0 +1,74 @@
+// ckts/DFCFC1_AnalogGym/run_orig/AMP_AC_TB.mdl generated on:
+//     May 04 23:13:03 2026
+//
+// For more details, please refer to the following Cadence manuals:
+//     SpectreMDL User Guide and Reference
+//     Advanced SpectreMDL Simulation
+
+
+alias measurement acrun{
+    // The following shows common expressions for measurements
+    // Use 'export' if you need this expression for meas.csv
+
+    run ac
+    real adm_ac = db(vdm_out)
+    real acm_ac = db(vcm_out)
+    real apwr_ac = db(vpwr_out)
+    real acm  = acm_ac  @ 1
+    real apwr = apwr_ac @ 1
+    export real adm  = adm_ac @ 1
+    export real CMRR = adm - acm
+    export real PSRR = adm - apwr
+    export real UGF = cross(adm_ac, dir='fall, n=1, thresh=1)
+}
+
+alias measurement noiserun{
+    // The following shows common expressions for measurements
+    // Use 'export' if you need this expression for meas.csv
+
+    run noise
+    export real rmsNoise = rmsnoise(noiserun : in)
+}
+
+alias measurement oprun{
+    // The following shows common expressions for measurements
+    // Use 'export' if you need this expression for meas.csv
+
+    run dcOp
+    export real offset = abs(V(vdm_inn) - V(vdm_inp))
+    export real pwr = 1.8 * IPRB1:i
+    export real Wp_Wn_ratio = wbp/wbn
+}
+
+alias measurement stbrun{
+    // The following shows common expressions for measurements
+    // Use 'export' if you need this expression for meas.csv
+
+    run stb
+    export real PM = stbrun:phaseMargin
+}
+
+// Main simulation flow script
+run oprun
+run acrun
+run stbrun
+run noiserun
+
+// The following shows how to let meas.csv recognize the values
+// The term before = is what meas.csv will recognize
+// Don't overlap this term with other mdl files
+export real Wp_Wn_ratio_min = oprun -> Wp_Wn_ratio
+export real Wp_Wn_ratio_max = oprun -> Wp_Wn_ratio
+export real pwr    = oprun -> pwr
+export real offset = oprun -> offset
+
+export real adm   = acrun -> adm
+export real CMRR  = acrun -> CMRR
+export real PSRR  = acrun -> PSRR
+export real UGF = acrun -> UGF
+
+export real PM = stbrun -> PM
+
+export real rmsNoise = noiserun -> rmsNoise
+
+// Make sure your last line is always empty

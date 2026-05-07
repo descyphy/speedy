@@ -1,0 +1,29 @@
+name: speedy
+channels:
+    - pytorch
+    - conda-forge
+    - defaults
+dependencies:
+    - python=3.14
+    - numpy
+    - pandas
+    - scipy
+    - scikit-learn
+    - matplotlib
+    - pytorch
+    - cpuonly
+    - torchvision
+    - torchaudio
+    - pip
+    - pip:
+        - aiofiles
+        - aioshutil
+        - asyncio
+        - ruamel.yaml
+        - tabulate
+        - botorch==0.17.2
+        - gpytorch==1.15.2
+        - pyro-ppl==1.9.1
+        - tqdm
+        - openpyxl
+        - pyyaml

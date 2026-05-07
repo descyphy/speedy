@@ -1,0 +1,11 @@
+name,unit,err_fix_value,norm_method,norm_coef,optimize,spec_value,obj_base_value
+Wp_Wn_ratio_min,,0.01,lin,1,maximize,0.1,
+Wp_Wn_ratio_max,,100,lin,1,minimize,10,
+pwr,W,100m,log,1,minimize,,300m
+offset,V,100m,log,1,minimize,0.5m,
+adm,dB,10,lin,0.05,maximize,90,
+PM,deg,0,lin,1,maximize,45,
+CMRR,dB,1,lin,0.05,maximize,60,
+PSRR,dB,1,lin,0.05,maximize,60,
+UGF,Hz,1m,log,1,maximize,1M,
+rmsNoise,Vrms,1m,log,1,minimize,0.5m,

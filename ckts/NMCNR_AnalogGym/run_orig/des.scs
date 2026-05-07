@@ -1,0 +1,18 @@
+// ckts/NMCNR_AnalogGym/run_orig/des.scs generated on:
+//     May 04 23:38:26 2026
+
+parameters \
+    cc1=1p \
+    cc2=1p \
+    cc3=1p \
+    iref=10u \
+    lb=150n \
+    lin=150n \
+    multi1=1 \
+    multi2=1 \
+    multi3=1 \
+    multi4=1 \
+    multi5=1 \
+    wbn=320n \
+    wbp=320n \
+    win=320n

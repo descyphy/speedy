@@ -1,0 +1,29 @@
+# Configuration for Speedy
+name: Speedy
+src_file: python_packages/agents/speedy.py
+random_seed: 114514
+param:
+    max_sim: 0
+    max_iter: 500
+    num_parallel: 4
+    start_sim: 0
+    start_iter: 9
+    use_init_des: false
+    expl_noise: 0.05
+    expl_noise_decay: 0.997
+    expl_noise_min: 0.05
+    replay_buffer_size: 1e6
+    batch_size: 256
+    grad_step: 50
+    actor_param:
+        no_expl_noise: true
+        num_action: 2
+        num_actor: 4
+        grad_freq: 1
+        learning_rate: 3e-4
+    critic_param: # Number of critic will only be one
+        load_file: null
+        num_layer: 4
+        num_width: 2048
+        grad_freq: 1
+        learning_rate: 3e-4

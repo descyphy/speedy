@@ -1,0 +1,26 @@
+# Configuration for Speedy
+name: SAC
+src_file: python_packages/agents/sac.py
+random_seed: 114514
+param:
+    max_iter: 700
+    start_iter: 33
+    episode_step: 100
+    gamma: 0.99
+    tau: 0.005
+    alpha: 0.2
+    lambda_coef: 100
+    replay_buffer_size: 1e6
+    batch_size: 256
+    grad_step: 10
+    actor_param:
+        num_layer: 4
+        num_width: 16
+        grad_freq: 1
+        learning_rate: 3e-4
+    critic_param: # Number of critic will only be one
+        load_file: null
+        num_layer: 4
+        num_width: 2048
+        grad_freq: 1
+        learning_rate: 3e-4

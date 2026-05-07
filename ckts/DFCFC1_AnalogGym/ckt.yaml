@@ -1,0 +1,12 @@
+# ckts/DFCFC1_AnalogGym/ckt.yaml generated on:
+#     May 04 23:13:03 2026
+
+# Simulation configuration for DFCFC1_AnalogGym
+name: DFCFC1_AnalogGym
+src_dir: ./ckts/DFCFC1_AnalogGym
+sim_dir: ${SPECTRE_SIM_DIR}/../platform/DFCFC1_AnalogGym
+des_csv: des.csv
+meas_csv: meas.csv
+tests: # Setup up testbench file names
+    - AMP_AC_TB
+max_time: [0, 5, 0] # h, m, s

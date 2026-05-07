@@ -1,0 +1,17 @@
+# basic technology libraries.
+DEFINE cdsDefTechLib    $CDSHOME/tools/dfII/etc/cdsDefTechLib
+ASSIGN cdsDefTechLib    DISPLAY core_lib
+
+DEFINE basic    $CDSHOME/tools/dfII/etc/cdslib/basic
+ASSIGN basic    DISPLAY core_lib
+
+DEFINE analogLib    $CDSHOME/tools/dfII/etc/cdslib/artist/analogLib
+ASSIGN analogLib    DISPLAY core_lib
+
+# gpdk045
+DEFINE gpdk045 <your_gpdk045_path>/gpdk045
+
+# Put designs libraries you want to let people read only here
+
+# Put designs libraries you want to let people edit here. Note the format difference
+DEFINE AnalogGym_gpdk045_share ./cadence/AnalogGym_gpdk045_share
