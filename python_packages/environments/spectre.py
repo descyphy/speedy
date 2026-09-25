@@ -425,8 +425,8 @@ class Spectre(object):
         return proc.returncode
 
     async def _run_single_sim(self, id):
-        await aioshutil.rmtree(Path(self.ckt_yaml['sim_dir']) / f"run_{id:d}/result", ignore_errors=True)
         work_dir = Path(self.ckt_yaml['sim_dir']) / f"simulation/run_{id:d}"
+        await aioshutil.rmtree(work_dir / "result", ignore_errors=True)
         tasks = [self._run_sim_file(id, work_dir, f) for f in self.ckt_yaml['tests']]
         returncodes = await asyncio.gather(*tasks)
         return dict(zip(self.ckt_yaml['tests'], returncodes))
@@ -463,7 +463,15 @@ class Spectre(object):
             return np.array(out_vec)
         for sim_file, ret_code in returncode_dict.items():
             if ret_code == 0:
-                async with aiofiles.open(f"{work_dir}/result/{sim_file}.measure", 'r') as f:
+                # The '.sh' ends with 'echo ... > result/<test>.done', so its exit
+                # code is the echo's, i.e. whether 'result/' exists -- not whether
+                # spectremdl wrote the measurements. A run that dies after creating
+                # 'result/' still returns 0, so the file can be missing here.
+                meas_file = Path(f"{work_dir}/result/{sim_file}.measure")
+                if not meas_file.is_file():
+                    print(f"Spectre: Warning! '{meas_file}' not found. Using 'err_fix_value' for '{sim_file}'.")
+                    continue
+                async with aiofiles.open(meas_file, 'r') as f:
                     lines = await f.readlines()
                     meas_found = False
                     for line in lines:

@@ -1,10 +1,9 @@
 # Create ckt.yaml
-import argparse, os
+import argparse
 from datetime import datetime
 from pathlib import Path
 
 def main(proj):
-    sim_dir = os.environ['SPECTRE_SIM_DIR']
     path = Path(f"ckts/{proj}/run_orig")
     tb_files = list(path.rglob('*.sh'))
     tb_files = ['.'.join(str(x).split('/')[-1].split('.')[:-1]) for x in tb_files]
@@ -15,7 +14,7 @@ def main(proj):
         f.write(f"# Simulation configuration for {proj}\n")
         f.write(f"name: {proj}\n")
         f.write(f"src_dir: ./ckts/{proj}\n")
-        f.write(f"sim_dir: {'/'.join(sim_dir.split('/')[:-1])}/platform/{proj}\n")
+        f.write(f"sim_dir: ${{SPECTRE_SIM_DIR}}/{proj}\n")
         f.write( "des_csv: des.csv\n")
         f.write( "meas_csv: meas.csv\n" )
         f.write( "tests: # Setup up testbench file names\n" )

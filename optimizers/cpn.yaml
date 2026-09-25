@@ -1,0 +1,11 @@
+name: CPN
+src_file: python_packages/agents/cpn.py
+random_seed: 114514
+param:
+  max_sim: 0
+  max_iter: 400
+  start_sim: 0
+  start_iter: 33
+  # algorithm_parameters
+  num_candidates: 1000 # Uniformly sampled candidate pool scored by DEI each iter
+  replay_buffer_size: 1e6

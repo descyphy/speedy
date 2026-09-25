@@ -10,6 +10,13 @@ Besides, we also provide essential template files: `.bashrc`, `.cdsinit`, `.cdse
 - `.bashrc`: Please set up your paths for where you install your Virtuoso (`CDS_INST_DIR`), Spectre (`SPECTRE_HOME`), and where to run simulations (`SPECTRE_SIM_DIR`). Recommended version: Virtuoso 23.1, Spectre 24.1
 - `.cdsinit`: We have helped you load the essential SKILL scripts for you
 
+`.bashrc` ships with blanks, and every one of them must be filled in before anything will run. The file has a setup checklist at the top and each line to edit is marked with `# <-- SET THIS`. In particular:
+- **License setup**: the template is empty. Add whatever license-server settings your site requires for Virtuoso and Spectre. Without them `spectremdl` starts but cannot check out a license, and every simulation fails
+- **`CDS_INST_DIR` / `SPECTRE_HOME`**: the `PATH` entries at the bottom of `.bashrc` are built from these, so leaving them empty means `spectremdl` is never found and all simulations fail
+- **`SPECTRE_SIM_DIR`**: must point at a writable scratch directory with room for simulation data. `ckts/<projName>/ckt.yaml` sets `sim_dir` to `${SPECTRE_SIM_DIR}/<projName>`, so if it is empty the path collapses to `/<projName>` and the run stops with `PermissionError: [Errno 13]` trying to create a directory at the filesystem root
+
+If your site needs extra setup such as a job scheduler, put it in `.bashrc_patch` and uncomment the `source .bashrc_patch` line at the bottom of `.bashrc`. That file is gitignored. Because it is sourced after the `PATH` setup, it cannot be used for `CDS_INST_DIR` or `SPECTRE_HOME`
+
 Don't forget to source `.bashrc` to get started
 ```
 source .bashrc
@@ -18,7 +25,7 @@ source .bashrc
 ## Converting an optimization task from Virtuoso to optimization scripts
 Our SPEEDY platform run simulations by SpectreMDL
 
-According to the official *SpectreMDL User Guide and Reference*, SpectreMDL only supports the following common analyses: ac, dc, noise, sp, and stb
+According to the official *SpectreMDL User Guide and Reference*, SpectreMDL only supports the following common analyses: ac, dc, tran, noise, sp, and stb
 
 The following shows a general flow to convert the Virtuoso ADE Explorer/Assembler setup to optimization scripts. We have provided 4 optimization tasks, DFCFC1, DFCFC2, NMCF, and NMCNR ready for optimization
 
@@ -64,3 +71,28 @@ python scripts/optimize.py pdk/gpdk045_ext.yaml ckts/DFCFC1_AnalogGym/ckt.yaml o
 ```
 
 and so on
+
+## Available optimizers
+Each optimizer is a YAML file under `optimizers/` paired with an agent under `python_packages/agents/`. Swap the third argument of `scripts/optimize.py` to switch algorithms
+
+| Optimizer | Config |
+| --- | --- |
+| SPEEDY | `optimizers/speedy.yaml` |
+| MA-Opt | `optimizers/maopt.yaml` |
+| DNN-Opt | `optimizers/maopt.yaml` * |
+| qLogEI | `optimizers/qlogei.yaml` |
+| DDPG | `optimizers/ddpg.yaml` |
+| TD3 | `optimizers/td3.yaml` |
+| SAC | `optimizers/sac.yaml` |
+| PPO | `optimizers/ppo.yaml` |
+| MBPO | `optimizers/mbpo.yaml` |
+| CPN | `optimizers/cpn.yaml` |
+
+\* DNN-Opt shares the MA-Opt agent. To run it, set `num_parallel: 1` and `actor_param.num_actor: 1` in `optimizers/maopt.yaml`
+
+For the algorithms behind each baseline, please refer to the corresponding references in our manuscript
+
+Notes on the baselines:
+- Parallel exploration (`num_parallel`) is SPEEDY's contribution, so the off-policy RL baselines (DDPG, TD3, SAC, MBPO) run one design per iteration. PPO keeps its batching because it is on-policy and collects a batch of rollouts by construction
+- `max_iter` is not equal across optimizers. The budgets are set against how expensive each algorithm is per iteration, so do not expect an equal simulation count
+- CPN requires the `tabpfn` package, which is already included in `environment.yml`. It is the only optimizer that needs it

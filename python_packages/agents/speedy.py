@@ -6,7 +6,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 import torch.multiprocessing as mp
 from torch.func import grad_and_value, functional_call, stack_module_state, vmap
-from buffers.replay_buffer import ReplayBufferKT
+from buffers.replay_buffer import ReplayBufferKT, ReplayBufferNoState
 
 
 # CUDA setup
@@ -21,7 +21,7 @@ class Actor(nn.Module):
         super(Actor, self).__init__()
         self.mean = nn.Parameter(torch.FloatTensor(init_action))
         return
-    
+
     def reset(self, new_action):
         with torch.no_grad():
             self.mean.copy_(torch.FloatTensor(new_action))
@@ -32,7 +32,10 @@ class Actor(nn.Module):
 
 
 class Critic(nn.Module):
-    def __init__(self, action_size, obs_size, critic_param):
+    def __init__(self, action_size, out_size, critic_param):
+        # out_size is the environment observation/measurement size when
+        # performance_modeling is True (predict measurements), or 1 when it
+        # is False (predict the scalar reward directly).
         super(Critic, self).__init__()
 
         assert critic_param['num_layer'] > 1
@@ -41,7 +44,7 @@ class Critic(nn.Module):
         layers.append(nn.Linear(action_size, critic_param['num_width']))
         for i in range(1,critic_param['num_layer']):
             if i == critic_param['num_layer']-1:
-                layers.append(nn.Linear(critic_param['num_width'], obs_size))
+                layers.append(nn.Linear(critic_param['num_width'], out_size))
             else:
                 layers.append(nn.Linear(critic_param['num_width'], critic_param['num_width']))
                 layers.append(nn.ReLU())
@@ -50,13 +53,14 @@ class Critic(nn.Module):
         return
 
     def forward(self, action):
-        observation = self.network(action)
-        return observation
+        return self.network(action)
 
 
 class Speedy(object):
     # Keyword parameters
     param_dtype = {
+        'performance_modeling': 'bool',
+        'dynamic_actors': 'bool',
         'max_sim': 'int',
         'max_iter': 'int',
         'num_parallel': 'int',
@@ -88,12 +92,12 @@ class Speedy(object):
     def _correct_param_dtype(self, param, param_dtype):
         # Ensure all expected keys in the schema exist in the input parameters
         assert all(key in param.keys() for key in param_dtype.keys())
-        
+
         # Set all hyperparameters
         out_param = dict()
         for key, value in param.items():
             if key not in param_dtype.keys():
-                continue            
+                continue
             dtype = param_dtype[key]
             if dtype == 'bool':
                 out_param.update({key: bool(value)})
@@ -109,18 +113,23 @@ class Speedy(object):
                 out_param.update({key: self._correct_param_dtype(value, dtype)})
             else:
                 out_param.update({key: value})
-                
+
         return out_param
 
     def __init__(self, env, **kwargs):
         self.env = env
         # Convert to correct dtype using refactored method and dictionary
         config_fixed = self._correct_param_dtype(kwargs, self.param_dtype)
-        
+
         # Set all hyperparameters as attributes
         for key, value in config_fixed.items():
             self.__setattr__(key, value)
-        
+
+        # performance_modeling toggles between two flavors of the algorithm:
+        #   True  -> "Speedy-PM":    critic predicts the measurement/observation
+        #            vector and the reward is derived via env.get_rew_from_norm_meas.
+        #   False -> "Speedy": critic predicts the scalar reward directly.
+
         # Get search range for actors
         try:
             norm_search_arr = self.env.get_norm_search()
@@ -140,14 +149,15 @@ class Speedy(object):
             actor = Actor(init_pos).to(device)
             # actor = torch.compile(actor)
             self.actors.append(actor)
-        
+
         actor_params = list()
         for actor in self.actors:
             actor_params += list(actor.parameters())
         self.actor_optimizer = torch.optim.Adam(actor_params, lr=self.actor_param['learning_rate'])
 
-        # Setup critic networks
-        self.critic = Critic(self.env.act_size, self.env.obs_size, self.critic_param).to(device)
+        # Setup critic network. The output size depends on performance_modeling.
+        critic_out_size = self.env.obs_size if self.performance_modeling else 1
+        self.critic = Critic(self.env.act_size, critic_out_size, self.critic_param).to(device)
         # self.critic = torch.compile(self.critic)
         if self.critic_param['load_file'] != 'None':
             critic_state_dict = torch.load(self.critic_param['load_file'], map_location=device, weights_only=True)
@@ -155,8 +165,11 @@ class Speedy(object):
         critic_params = self.critic.parameters()
         self.critic_optimizer = torch.optim.Adam(critic_params, lr=self.critic_param['learning_rate'])
 
-        # Buffers
-        self.replay_buffer = ReplayBufferKT(self.env.act_size, self.env.obs_size, self.replay_buffer_size)
+        # Buffers. Store measurements (KT) or rewards (NoState) as the critic target.
+        if self.performance_modeling:
+            self.replay_buffer = ReplayBufferKT(self.env.act_size, self.env.obs_size, self.replay_buffer_size)
+        else:
+            self.replay_buffer = ReplayBufferNoState(self.env.act_size, self.replay_buffer_size)
 
         self.failure_tolerance = math.ceil(self.env.act_size / self.num_parallel)
 
@@ -165,24 +178,37 @@ class Speedy(object):
         self.critic_losses = list()
         return
 
+    def _critic_reward(self, actions):
+        # Map critic output to a reward, honoring performance_modeling.
+        critic_out = self.critic(actions)
+        if self.performance_modeling:
+            return self.env.get_rew_from_norm_meas(critic_out)
+        return critic_out
+
+    def _reward_from_target(self, targets):
+        # Map a replay-buffer critic target (measurements or rewards) to a reward.
+        if self.performance_modeling:
+            return self.env.get_rew_from_norm_meas(targets)
+        return targets
+
     def sample_from_replay_buffer(self, get_all=False):
         assert self.batch_size > 0
         if get_all:
-            actions, observations = self.replay_buffer.sample(self.replay_buffer.size)
+            actions, targets = self.replay_buffer.sample(self.replay_buffer.size)
         else:
-            actions, observations = self.replay_buffer.sample(self.batch_size)
-        return actions, observations
+            actions, targets = self.replay_buffer.sample(self.batch_size)
+        return actions, targets
 
     # Update actor/critic network parameters
     def _compute_actor_loss(self, params, buffers):
         actions = functional_call(self.actors[0], (params, buffers)).unsqueeze(0)
-        q_mu = self.env.get_rew_from_norm_meas(self.critic(actions))
+        q_mu = self._critic_reward(actions)
         return -q_mu
 
     def _compute_total_loss(self, params, buffers):
         losses = vmap(self._compute_actor_loss, in_dims=(0,0))(params, buffers)
         return losses.sum()
-    
+
     def actor_update(self, min_search, max_search):
         params, buffers = stack_module_state(self.actors)
 
@@ -204,18 +230,18 @@ class Speedy(object):
         actor_loss = float(total_loss.detach() / len(self.actors))
         return actor_loss
 
-    def critic_update(self, actions, observations):
-        actions      = actions.detach()
-        observations = observations.detach()
-        
+    def critic_update(self, actions, targets):
+        actions = actions.detach()
+        targets = targets.detach()
+
         current_Q = self.critic(actions)
-        critic_loss = F.mse_loss(current_Q, observations)
-        
+        critic_loss = F.mse_loss(current_Q, targets)
+
         # Optimize the critic
         self.critic_optimizer.zero_grad()
         critic_loss.backward()
         self.critic_optimizer.step()
-        
+
         return float(critic_loss.detach())
 
     def policy_update(self):
@@ -234,29 +260,34 @@ class Speedy(object):
             print(f"Speedy: Gradient step for critic: ({g+1}/{g_step})     ", end="\r")
             # Accessing refactored dictionary keys: grad_freq
             if g % self.critic_param['grad_freq'] == 0:
-                actions, observations = self.sample_from_replay_buffer()
-                critic_loss = self.critic_update(actions, observations)
+                actions, targets = self.sample_from_replay_buffer()
+                critic_loss = self.critic_update(actions, targets)
         print( "\n")
 
-        print(f"Speedy: Dynamically re-initialize actors from top history designs")
         num_actor = self.actor_param['num_actor']
         # Use this if you want to make it more deterministic
-        # actions, observations = self.sample_from_replay_buffer(get_all=True)
-        
-        with torch.no_grad():
-            actions, _ = self.sample_from_replay_buffer()
-            # actions = torch.round(actions * (10**6)) / (10**6)
-            actions = torch.unique(actions, dim=0)
-            
-            if actions.shape[0] > num_actor:
-                q_mu = self.env.get_rew_from_norm_meas(self.critic(actions)).squeeze()
-                _, idx = torch.topk(q_mu, k=num_actor)
-                actions = actions[idx, :]
-                
-            # Re-initialize actors
-            for i in range(actions.shape[0]):
-                self.actors[i].reset(actions[i])
-        
+        # actions, targets = self.sample_from_replay_buffer(get_all=True)
+
+        # dynamic_actors=True is the original Speedy: actors are re-initialized from
+        # the top history designs before each round of actor gradient steps. When
+        # dynamic_actors=False we skip this re-initialization (this variant is called
+        # Speedy-S) and let the actors continue from their previous positions.
+        if self.dynamic_actors:
+            print(f"Speedy: Dynamically re-initialize actors from top history designs")
+            with torch.no_grad():
+                actions, _ = self.sample_from_replay_buffer()
+                # actions = torch.round(actions * (10**6)) / (10**6)
+                actions = torch.unique(actions, dim=0)
+
+                if actions.shape[0] > num_actor:
+                    q_mu = self._critic_reward(actions).squeeze()
+                    _, idx = torch.topk(q_mu, k=num_actor)
+                    actions = actions[idx, :]
+
+                # Re-initialize actors
+                for i in range(actions.shape[0]):
+                    self.actors[i].reset(actions[i])
+
         min_search = torch.FloatTensor(self.min_search).detach()
         max_search = torch.FloatTensor(self.max_search).detach()
         for g in range(g_step):
@@ -282,27 +313,27 @@ class Speedy(object):
         num_action = self.actor_param['num_action']
         num_actor = self.actor_param['num_actor']
         num_parallel = self.num_parallel
-        
+
         if num_action * num_actor < num_parallel:
             raise ValueError(
                 f"Speedy: Error! The product of 'num_action' and 'num_actor' "
                 f"({num_action * num_actor}) must not be smaller than 'num_parallel' ({num_parallel})!"
             )
 
-        with torch.no_grad():        
+        with torch.no_grad():
             max_search = torch.FloatTensor(self.max_search).detach()
             min_search = torch.FloatTensor(self.min_search).detach()
             params, buffers = stack_module_state(self.actors)
             select_actions_vmap = vmap(self._select_single_action, in_dims=(0,0))
             base_actions = select_actions_vmap(params, buffers)
-            
+
             # Shaping, adding noise, and clamping
             action_batch = base_actions.unsqueeze(1).repeat(1, num_action, 1)
             expl_noise_arr = torch.randn_like(action_batch) * self.expl_noise
             if self.actor_param['no_expl_noise']:
                 expl_noise_arr[:, 0, :] = 0  # Keep one "pure" greedy action
             candidate_tensor = action_batch + expl_noise_arr
-            
+
             # Flatten and clamp
             candidate_tensor = candidate_tensor.view(-1, self.env.act_size)
             candidate_tensor = torch.clamp(candidate_tensor, min=min_search, max=max_search)
@@ -314,7 +345,7 @@ class Speedy(object):
                 # unique_candidate_tensor = torch.round(candidate_tensor * (10**6)) / (10**6)
                 unique_candidate_tensor = torch.unique(unique_candidate_tensor, dim=0)
                 # Clean history actions
-                q_values = self.env.get_rew_from_norm_meas(self.critic(unique_candidate_tensor))
+                q_values = self._critic_reward(unique_candidate_tensor)
                 history_actions, _ = self.sample_from_replay_buffer(get_all=True)
                 mask = torch.ones(unique_candidate_tensor.shape[0], dtype=torch.bool)
                 # print(unique_candidate_tensor.shape)
@@ -329,16 +360,16 @@ class Speedy(object):
                     unique_candidate_tensor = unique_candidate_tensor[mask]
                 # print(unique_candidate_tensor.shape)
                 actual_k = min(num_parallel, unique_candidate_tensor.shape[0])
-                q_values = self.env.get_rew_from_norm_meas(self.critic(unique_candidate_tensor))
+                q_values = self._critic_reward(unique_candidate_tensor).squeeze()
                 _, top_idx = torch.topk(q_values, k=actual_k)
-                
+
                 if actual_k == num_parallel:
                     final_actions = unique_candidate_tensor[top_idx]
                 else:
                     final_actions = torch.cat([unique_candidate_tensor[top_idx], unique_candidate_tensor[top_idx[:num_parallel-actual_k]]], dim=0)
             else:
                 final_actions = candidate_tensor
-                
+
             return final_actions.cpu().numpy()
 
     # Training (Run the whole RL algorithm)
@@ -355,7 +386,7 @@ class Speedy(object):
         pass_time = 0
         sim_time = 0
         iter_time_dict = dict()
-        
+
         # Training over sims
         sim        = 0
         iter       = 0
@@ -381,10 +412,10 @@ class Speedy(object):
                 meas = info['meas'][0],
                 rew  = info['rew'][0],
             )
-            self.replay_buffer.add(
-                act = info['act'][0],
-                obs = info['obs'][0],
-            )
+            if self.performance_modeling:
+                self.replay_buffer.add(act=info['act'][0], obs=info['obs'][0])
+            else:
+                self.replay_buffer.add(act=info['act'][0], rew=info['rew'][0])
             if info['rew'][0] >= 0:
                 print(f"Speedy: Congratulations! Spec met at iter 0 (sim 0)!")
                 if pass_count == 0:
@@ -417,7 +448,7 @@ class Speedy(object):
             # Train agent after collecting sufficient data
             if restart_iter >= start_iter:
                 self.policy_update()
-            
+
             if history_buffer.size == 0:
                 if self.num_parallel == 1:
                     print(
@@ -468,12 +499,12 @@ class Speedy(object):
             self.reset_time('sim')
             info = self.env.step(actions)
             sim_time += self.get_time('sim')
-            
+
             new_rewards = torch.FloatTensor(info['rew'])
             if restart_iter >= start_iter:
-                _, observations = self.sample_from_replay_buffer(get_all=True)
+                _, targets = self.sample_from_replay_buffer(get_all=True)
                 with torch.no_grad():
-                    best_reward = torch.max(self.env.get_rew_from_norm_meas(observations).squeeze())
+                    best_reward = torch.max(self._reward_from_target(targets).squeeze())
                 if max(new_rewards) <= best_reward:
                     failure_counter += 1
                 else:
@@ -495,7 +526,7 @@ class Speedy(object):
                     meas = info['meas'][i],
                     rew  = info['rew'][i] ,
                 )
-            
+
                 # Check if meet spec
                 if info['rew'][i] >= 0:
                     print(f"Speedy: Congratulations! Spec met at iter {iter} (sim {sim+i+1})!")
@@ -506,10 +537,10 @@ class Speedy(object):
             print("Speedy: Store current transition into replay buffer")
             for i in range(sim_end-sim_start+1):
                 # Store data in replay buffer
-                self.replay_buffer.add(
-                    act = info['act'][i],
-                    obs = info['obs'][i],
-                )
+                if self.performance_modeling:
+                    self.replay_buffer.add(act=info['act'][i], obs=info['obs'][i])
+                else:
+                    self.replay_buffer.add(act=info['act'][i], rew=info['rew'][i])
             iter_time = self.get_time('total')
             print(f"Speedy: Iter {iter:d} finished at {str(timedelta(seconds=iter_time))}")
             iter_time_dict.update({iter: iter_time})
@@ -527,4 +558,3 @@ class Speedy(object):
             torch.save(self.critic.state_dict(), file_str)
         else: pass
         return
-    

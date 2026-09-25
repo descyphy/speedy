@@ -3,6 +3,8 @@ name: Speedy
 src_file: python_packages/agents/speedy.py
 random_seed: 114514
 param:
+    performance_modeling: true
+    dynamic_actors: true
     max_sim: 0
     max_iter: 500
     num_parallel: 4

@@ -27,3 +27,4 @@ dependencies:
         - tqdm
         - openpyxl
         - pyyaml
+        - tabpfn==8.5.0

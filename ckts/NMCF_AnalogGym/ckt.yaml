@@ -4,7 +4,7 @@
 # Simulation configuration for NMCF_AnalogGym
 name: NMCF_AnalogGym
 src_dir: ./ckts/NMCF_AnalogGym
-sim_dir: /tools/scratch/cyyao/aopt_gpdk045/platform/NMCF_AnalogGym
+sim_dir: ${SPECTRE_SIM_DIR}/NMCF_AnalogGym
 des_csv: des.csv
 meas_csv: meas.csv
 tests: # Setup up testbench file names

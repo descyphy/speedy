@@ -4,7 +4,7 @@
 # Simulation configuration for DFCFC1_AnalogGym
 name: DFCFC1_AnalogGym
 src_dir: ./ckts/DFCFC1_AnalogGym
-sim_dir: ${SPECTRE_SIM_DIR}/../platform/DFCFC1_AnalogGym
+sim_dir: ${SPECTRE_SIM_DIR}/DFCFC1_AnalogGym
 des_csv: des.csv
 meas_csv: meas.csv
 tests: # Setup up testbench file names
