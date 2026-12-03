@@ -1,6 +1,3 @@
-# TURBO implementation based on the tutorial from Botorch
-# https://github.com/meta-pytorch/botorch/blob/main/tutorials/turbo_1/turbo_1.ipynb
-
 import math, time
 from datetime import timedelta
 import numpy as np
@@ -11,12 +8,11 @@ from gpytorch.likelihoods import GaussianLikelihood
 from gpytorch.mlls import ExactMarginalLogLikelihood
 from botorch.acquisition import qLogExpectedImprovement
 from botorch.exceptions import BadInitialCandidatesWarning
-from botorch.models.transforms.input import Normalize # Useful for auto-scaling
-from botorch.models.transforms.outcome import Standardize # Replaces manual normalization
+from botorch.models.transforms.input import Normalize
+from botorch.models.transforms.outcome import Standardize
 from botorch.fit import fit_gpytorch_mll
 from botorch.models import SingleTaskGP
 from botorch.optim import optimize_acqf
-from botorch.test_functions.synthetic import SyntheticTestFunction
 from buffers.replay_buffer import ReplayBufferNoState
 
 
@@ -24,13 +20,14 @@ warnings.filterwarnings("ignore", category=BadInitialCandidatesWarning)
 warnings.filterwarnings("ignore", category=RuntimeWarning)
 
 
-# device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-device = torch.device('cpu')
-torch.set_num_threads(4)
+device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
 
 class qLogEI(object):
-    # Keyword parameters
+    """
+    Batch Bayesian optimization with q-Log Expected Improvement (qLogEI) based on
+    Ament et al. (NeurIPS'23).
+    """
     param_dtype = {
         'max_sim': 'int',
         'max_iter': 'int',
@@ -43,10 +40,8 @@ class qLogEI(object):
     }
 
     def _correct_param_dtype(self, param, param_dtype):
-        # Ensure all expected keys in the schema exist in the input parameters
         assert all(key in param.keys() for key in param_dtype.keys())
         
-        # Set all hyperparameters
         out_param = dict()
         for key, value in param.items():
             if key not in param_dtype.keys():
@@ -55,14 +50,12 @@ class qLogEI(object):
             if dtype == 'bool':
                 out_param.update({key: bool(value)})
             elif dtype == 'int':
-                # Handle cases where scientific notation might be in the YAML (e.g., 1e6)
                 out_param.update({key: int(float(value))})
             elif dtype == 'float':
                 out_param.update({key: float(value)})
             elif dtype == 'str':
                 out_param.update({key: str(value)})
             elif isinstance(value, dict) and isinstance(dtype, dict):
-                # Recursive call for nested dictionaries (actor_param, critic_param)
                 out_param.update({key: self._correct_param_dtype(value, dtype)})
             else:
                 out_param.update({key: value})
@@ -75,20 +68,16 @@ class qLogEI(object):
         **kwargs
     ):
         self.env = env
-        # Convert to correct dtype using refactored method and dictionary
         config_fixed = self._correct_param_dtype(kwargs, self.param_dtype)
         
-        # Set all hyperparameters as attributes
         for key, value in config_fixed.items():
             self.__setattr__(key, value)
         
-        # Get search range for actors
         try:
             norm_search_arr = self.env.get_norm_search()
             self.min_search = norm_search_arr[0, :]
             self.max_search = norm_search_arr[1, :]
         except:
-            # Fallback using updated self.env.act_size property
             self.min_search = -1 * np.ones(self.env.act_size)
             self.max_search =  1 * np.ones(self.env.act_size)
         
@@ -150,12 +139,10 @@ class qLogEI(object):
         sim_time = 0
         iter_time_dict = dict()
         
-        # Training over sims
         sim        = 0
         iter       = 0
         pass_count = 0
 
-        # Start the loop
         assert self.max_sim == 0 or self.max_iter == 0
         if self.max_sim == 0:
             assert self.max_iter > 0
@@ -163,7 +150,6 @@ class qLogEI(object):
         if self.max_iter == 0:
             assert self.max_sim > 0
             max_iter = math.ceil(self.max_sim / self.num_parallel)
-        # Select action randomly or according to policy
         assert self.start_sim == 0 or self.start_iter == 0
         if self.start_sim == 0:
             assert self.start_iter > 0
@@ -177,7 +163,6 @@ class qLogEI(object):
             sim_start = sim + 1
             sim_end   = sim + self.num_parallel
 
-            # Train agent after collecting sufficient data
             if history_buffer.size == 0:
                 if self.num_parallel == 1:
                     print(
@@ -220,7 +205,6 @@ class qLogEI(object):
                 print(f"qLogEI: Select action using policy")
                 actions = self.policy_update_and_select_actions()
 
-            # Perform action and store result into history buffer
             self.reset_time('sim')
             info = self.env.step(actions)
             sim_time += self.get_time('sim')
@@ -244,7 +228,6 @@ class qLogEI(object):
 
             print("qLogEI: Store current transition into replay buffer")
             for i in range(sim_end-sim_start+1):
-                # Store data in replay buffer
                 self.replay_buffer.add(
                     act = info['act'][i],
                     rew = info['rew'][i],

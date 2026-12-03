@@ -28,11 +28,6 @@
 #      'PermissionError: [Errno 13]' trying to create a directory at the
 #      filesystem root.
 #
-# Machine-specific extras (job schedulers, site scripts, cleanup) belong in
-# '.bashrc_patch'. Uncomment the 'source .bashrc_patch' line at the bottom to
-# enable it. That file is gitignored, so it never ships with the repo. Note it
-# is sourced after the PATH setup, so it cannot be used for items 2 and 3.
-#
 # When everything is filled in:  source .bashrc
 # =============================================================================
 
@@ -86,6 +81,3 @@ export PATH=${PATH}:${CDS_INST_DIR}/tools/plot/bin
 export PATH=${PATH}:${CDS_INST_DIR}/tools/dfII/bin
 export PATH=${PATH}:${CDS_INST_DIR}/tools/bin
 export PATH=${PATH}:${SPECTRE_HOME}/bin
-
-# Uncomment it if you need the secret "patch" feature
-# source .bashrc_patch

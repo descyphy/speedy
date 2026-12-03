@@ -7,7 +7,6 @@ param:
     episode_step: 100
     gamma: 0.99
     epsilon: 0.2         # Clipping range of the surrogate objective
-    entropy_coef: 0.01
     lambda_coef: 100     # Huge penalty in out-of-range designs
     max_grad_norm: 0.5   # 0 disables gradient clipping
     norm_adv: false      # Only worth enabling with a large num_parallel

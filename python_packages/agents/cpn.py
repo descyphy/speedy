@@ -14,7 +14,7 @@ device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 class CPN(object):
     """
     Circuit Prior Network (CPN) using TabPFN v3 and Direct Expected Improvement (DEI)
-    based on Liu et al. (DAC '26).
+    based on Liu et al. (DAC'26).
     """
     param_dtype = {
         'max_sim': 'int',
@@ -61,7 +61,6 @@ class CPN(object):
         for key, value in config_fixed.items():
             self.__setattr__(key, value)
         
-        # Get search boundaries
         try:
             norm_search_arr = self.env.get_norm_search()
             self.min_search = norm_search_arr[0, :]
@@ -82,32 +81,33 @@ class CPN(object):
 
     def compute_dei(self, X_cand, f_best):
         """
-        Computes Direct Expected Improvement (DEI) directly on TabPFN's discrete posterior.
-        Eq. (8): DEI(x) = sum_{k=1}^K max(0, c_k - f*) * p_k(x)
+        Compute by estimating discretized EI
         """
-        # Obtain discrete posterior distributions. The 'full' output exposes the bar
-        # distribution: 'logits' holds the per-bin scores, 'criterion' the bin borders.
+        # Obtain discrete posterior distributions
         pred = self.model.predict(X_cand, output_type='full')
 
         logits  = pred['logits']
         borders = pred['criterion'].borders
 
-        # p_k(x): softmax over the bin axis -> (num_candidates, K)
+        # z_k = logit(p_k) = ln(p_k) + C (arbitrary)
+        #             exp(z_k - C)              exp(z_k)
+        # p_k = ----------------------- = -------------------
+        #         sum_k(exp(z_k - C))       sum_k(exp(z_k))
+        # Use C to avoid infinity
         logits = logits.detach().cpu().numpy() if isinstance(logits, torch.Tensor) else logits
         logits = logits.astype(np.float64)
         logits -= logits.max(axis=-1, keepdims=True)
         probs = np.exp(logits)
         probs /= probs.sum(axis=-1, keepdims=True)
 
-        # c_k: bin centers from the K+1 borders -> (K,)
+        # Midpoint of predicted reward in the bin
         borders = borders.detach().cpu().numpy() if isinstance(borders, torch.Tensor) else borders
         borders = borders.astype(np.float64)
         bin_centers = 0.5 * (borders[:-1] + borders[1:])
 
-        # Calculate improvement: max(0, c_k - f*)
+        # Elementwise improvement max(0, c_k - f*)
         improvements = np.maximum(0.0, bin_centers - f_best)
         
-        # Exact expected improvement under discrete posterior
         dei_scores = np.dot(probs, improvements)
         return dei_scores
 
@@ -118,10 +118,8 @@ class CPN(object):
         X_train = actions.cpu().numpy() if isinstance(actions, torch.Tensor) else actions
         y_train = rewards.cpu().numpy().ravel() if isinstance(rewards, torch.Tensor) else rewards.ravel()
 
-        # Incumbent value (best observed reward)
         f_best = np.max(y_train)
 
-        # In-context fitting for TabPFN
         print("CPN: Updating TabPFN context buffer...")
         self.model.fit(X_train, y_train)
 
@@ -136,7 +134,6 @@ class CPN(object):
         print("CPN: Calculating Direct Expected Improvement (DEI)...")
         dei_scores = self.compute_dei(X_cand, f_best)
 
-        # Select single highest-scoring candidate point
         best_idx = np.argmax(dei_scores)
         selected_action = X_cand[best_idx : best_idx + 1]
 

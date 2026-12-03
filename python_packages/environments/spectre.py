@@ -11,7 +11,6 @@ from virtuoso import Var, Virtuoso
 from tabulate import tabulate, SEPARATING_LINE
 
 
-torch.set_num_threads(4)
 
 
 class Reward(nn.Module):

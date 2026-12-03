@@ -8,10 +8,7 @@ import numpy as np
 from buffers.replay_buffer import ReplayBuffer
 
 
-# CUDA setup
-# device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-device = torch.device('cpu')
-torch.set_num_threads(4)
+device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
 
 class GaussianActor(nn.Module):
@@ -31,7 +28,7 @@ class GaussianActor(nn.Module):
     def forward(self, state):
         x = self.network(state)
         mu = self.mu(x)
-        # We clip log_std to keep training stable
+        # Clip log_std to keep training stable
         log_std = torch.clamp(self.log_std(x), -20, 2)
         std = torch.exp(log_std)
         return mu, std
@@ -39,11 +36,11 @@ class GaussianActor(nn.Module):
     def sample(self, state):
         mu, std = self.forward(state)
         dist = Normal(mu, std)
-        x_t = dist.rsample()  # Reparameterization trick
-        action = torch.tanh(x_t)
+        raw_action = dist.rsample()  # Reparameterization trick
+        action = torch.tanh(raw_action)
         
-        # Enforcing Action Bounds
-        log_prob = dist.log_prob(x_t) - torch.log(1 - action.pow(2) + 1e-6)
+        # Enforcing action bounds
+        log_prob = dist.log_prob(raw_action) - torch.log(1 - action.pow(2) + 1e-6)
         return action, log_prob.sum(1, keepdim=True)
 
 class TwinCritic(nn.Module):
@@ -59,7 +56,6 @@ class TwinCritic(nn.Module):
                 layers1.append(nn.Linear(critic_param['num_width'], 1))
             else:
                 layers1.append(nn.Linear(critic_param['num_width'], critic_param['num_width']))
-                # layers.append(nn.LeakyReLU(negative_slope=0.01))
                 layers1.append(nn.ReLU())
         self.network1 = nn.Sequential(*layers1)
         
@@ -70,7 +66,6 @@ class TwinCritic(nn.Module):
                 layers2.append(nn.Linear(critic_param['num_width'], 1))
             else:
                 layers2.append(nn.Linear(critic_param['num_width'], critic_param['num_width']))
-                # layers.append(nn.LeakyReLU(negative_slope=0.01))
                 layers2.append(nn.ReLU())
         self.network2 = nn.Sequential(*layers2)
         
@@ -84,7 +79,9 @@ class TwinCritic(nn.Module):
 
 
 class SAC:
-    # Keyword parameters
+    """
+    Soft Actor-Critic (SAC) based on Haarnoja et al. (ICML'18).
+    """
     param_dtype = {
         'max_iter': 'int',
         'start_iter': 'int',
@@ -112,10 +109,8 @@ class SAC:
     }
 
     def _correct_param_dtype(self, param, param_dtype):
-        # Ensure all expected keys in the schema exist in the input parameters
         assert all(key in param.keys() for key in param_dtype.keys())
         
-        # Set all hyperparameters
         out_param = dict()
         for key, value in param.items():
             if key not in param_dtype.keys():
@@ -124,14 +119,12 @@ class SAC:
             if dtype == 'bool':
                 out_param.update({key: bool(value)})
             elif dtype == 'int':
-                # Handle cases where scientific notation might be in the YAML (e.g., 1e6)
                 out_param.update({key: int(float(value))})
             elif dtype == 'float':
                 out_param.update({key: float(value)})
             elif dtype == 'str':
                 out_param.update({key: str(value)})
             elif isinstance(value, dict) and isinstance(dtype, dict):
-                # Recursive call for nested dictionaries (actor_param, critic_param)
                 out_param.update({key: self._correct_param_dtype(value, dtype)})
             else:
                 out_param.update({key: value})
@@ -140,20 +133,16 @@ class SAC:
 
     def __init__(self, env, **kwargs):
         self.env = env
-        # Convert to correct dtype using refactored method and dictionary
         config_fixed = self._correct_param_dtype(kwargs, self.param_dtype)
         
-        # Set all hyperparameters as attributes
         for key, value in config_fixed.items():
             self.__setattr__(key, value)
         
-        # Get search range for actors
         try:
             norm_search_arr = self.env.get_norm_search()
             self.min_search = norm_search_arr[0, :]
             self.max_search = norm_search_arr[1, :]
         except:
-            # Fallback using updated self.env.act_size property
             self.min_search = -1 * np.ones(self.env.act_size)
             self.max_search =  1 * np.ones(self.env.act_size)
 
@@ -165,10 +154,8 @@ class SAC:
         self.actor_optimizer = torch.optim.Adam(self.actor.parameters(), lr=self.actor_param['learning_rate'])
         self.critic_optimizer = torch.optim.Adam(self.critic.parameters(), lr=self.critic_param['learning_rate'])
         
-        # Buffers
         self.replay_buffer = ReplayBuffer(self.env.obs_size, self.env.act_size, self.replay_buffer_size)
 
-        # Losses
         self.actor_losses = list()
         self.critic_losses = list()
         return
@@ -182,7 +169,6 @@ class SAC:
         min_search = torch.FloatTensor(self.min_search).detach()
         max_search = torch.FloatTensor(self.max_search).detach()
         
-        # Set up gradient steps
         assert self.grad_step > 0
         print(f"SAC: {self.grad_step} gradient steps used")
         g_step = self.grad_step
@@ -196,11 +182,10 @@ class SAC:
                 with torch.no_grad():
                     next_action, next_log_pi = self.actor.sample(next_state)
                     target_Q1, target_Q2 = self.critic_target(next_state, next_action)
-                    # Take the minimum of the two critics to prevent overestimation
+                    # Use min to avoid overestimation
                     target_V = torch.min(target_Q1, target_Q2) - self.alpha * next_log_pi
                     target_Q = reward + ((1 - done) * self.gamma * target_V)
 
-                # Update Critics
                 current_Q1, current_Q2 = self.critic(state, action)
                 critic_loss = F.mse_loss(current_Q1, target_Q) + F.mse_loss(current_Q2, target_Q)
             
@@ -208,20 +193,21 @@ class SAC:
                 critic_loss.backward()
                 self.critic_optimizer.step()
 
-            # Update Actor
             if g % self.actor_param['grad_freq'] == 0:
                 sampled_action, log_pi = self.actor.sample(state)
                 q1, q2 = self.critic(state, sampled_action)
+                # Apply viol to prevent actor from going somewhere bad
                 viol = torch.clamp( (sampled_action)-max_search, min=0.0) + \
                     torch.clamp(-(sampled_action)+min_search, min=0.0)
                 viol_loss = self.lambda_coef * torch.linalg.norm(viol,ord=2,dim=1)
+                # Use min to avoid overestimation
                 actor_loss = (self.alpha * log_pi - torch.min(q1, q2) + viol_loss).mean()
 
                 self.actor_optimizer.zero_grad()
                 actor_loss.backward()
                 self.actor_optimizer.step()
 
-                # Soft update target networks
+                # Soft update
                 for p, tp in zip(self.critic.parameters(), self.critic_target.parameters()):
                     tp.data.copy_(self.tau * p.data + (1 - self.tau) * tp.data)
         print( "\n")
@@ -236,12 +222,10 @@ class SAC:
             max_search = torch.FloatTensor(self.max_search).detach()
             min_search = torch.FloatTensor(self.min_search).detach()
             
-            # Shaping, adding noise, and clamping
             action, _ = self.actor.sample(torch.FloatTensor(state).unsqueeze(0))
             action = torch.clamp(action, min=min_search, max=max_search)
             return action.cpu().numpy()
 
-    # Training (Run the whole RL algorithm)
     def reset_time(self, mode):
         self.__setattr__(f'{mode}_start_time', time.perf_counter())
         return 0
@@ -256,14 +240,12 @@ class SAC:
         sim_time = 0
         iter_time_dict = dict()
         
-        # Training over sims
         sim        = 0
         episode    = 0
         step       = 0
         iter       = 0
         pass_count = 0
 
-        # Collect init design into history buffer and replay buffer
         print( "SAC: Run initialization")
         print(
             f"\nSAC: *** " +
@@ -289,7 +271,6 @@ class SAC:
                 pass_time = self.get_time('total')
             pass_count += 1
 
-        # Start the loop
         max_iter = self.max_iter
         start_iter = self.start_iter
         iter += 1
@@ -297,7 +278,6 @@ class SAC:
         sim  += 1
         state = info['obs'][0]
         while iter <= max_iter:
-            # Train agent after collecting sufficient data
             if iter >= start_iter:
                 self.policy_update()
             
@@ -320,7 +300,6 @@ class SAC:
                 print(f"SAC: Select action using stochastic policy")
                 action = self.select_action(state)
 
-            # Perform action and store result into history buffer
             self.reset_time('sim')
             info = self.env.step(action)
             sim_time += self.get_time('sim')
@@ -334,7 +313,6 @@ class SAC:
                 rew  = info['rew'][0] ,
             )
 
-            # Check if meet spec
             if info['rew'][0] >= 0:
                 print(f"SAC: Congratulations! Spec met at iter {iter} (sim {sim})!")
                 if pass_count == 0:
@@ -342,7 +320,6 @@ class SAC:
                 pass_count += 1
 
             print("SAC: Store current transition into replay buffer")
-            # Store data in replay buffer
             self.replay_buffer.add(
                 state = state,
                 action = info['act'][0],

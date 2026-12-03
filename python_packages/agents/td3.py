@@ -8,10 +8,7 @@ import numpy as np
 from buffers.replay_buffer import ReplayBuffer
 
 
-# CUDA setup
-# device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-device = torch.device('cpu')
-torch.set_num_threads(4)
+device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
 
 class Actor(nn.Module):
@@ -50,7 +47,6 @@ class Critic(nn.Module):
                 layers.append(nn.Linear(critic_param['num_width'], 1))
             else:
                 layers.append(nn.Linear(critic_param['num_width'], critic_param['num_width']))
-                # layers.append(nn.LeakyReLU(negative_slope=0.01))
                 layers.append(nn.ReLU())
         self.network = nn.Sequential(*layers)
         torch.rand(1)
@@ -62,7 +58,10 @@ class Critic(nn.Module):
 
 
 class TD3(object):
-    # Keyword parameters
+    """
+    Twin Delayed Deep Deterministic Policy Gradient (TD3) based on Fujimoto et al.
+    (ICML'18).
+    """
     param_dtype = {
         'max_iter': 'int',
         'start_iter': 'int',
@@ -94,10 +93,8 @@ class TD3(object):
     }
 
     def _correct_param_dtype(self, param, param_dtype):
-        # Ensure all expected keys in the schema exist in the input parameters
         assert all(key in param.keys() for key in param_dtype.keys())
 
-        # Set all hyperparameters
         out_param = dict()
         for key, value in param.items():
             if key not in param_dtype.keys():
@@ -106,14 +103,12 @@ class TD3(object):
             if dtype == 'bool':
                 out_param.update({key: bool(value)})
             elif dtype == 'int':
-                # Handle cases where scientific notation might be in the YAML (e.g., 1e6)
                 out_param.update({key: int(float(value))})
             elif dtype == 'float':
                 out_param.update({key: float(value)})
             elif dtype == 'str':
                 out_param.update({key: str(value)})
             elif isinstance(value, dict) and isinstance(dtype, dict):
-                # Recursive call for nested dictionaries (actor_param, critic_param)
                 out_param.update({key: self._correct_param_dtype(value, dtype)})
             else:
                 out_param.update({key: value})
@@ -122,24 +117,19 @@ class TD3(object):
 
     def __init__(self, env, **kwargs):
         self.env = env
-        # Convert to correct dtype using refactored method and dictionary
         config_fixed = self._correct_param_dtype(kwargs, self.param_dtype)
 
-        # Set all hyperparameters as attributes
         for key, value in config_fixed.items():
             self.__setattr__(key, value)
 
-        # Get search range for actors
         try:
             norm_search_arr = self.env.get_norm_search()
             self.min_search = norm_search_arr[0, :]
             self.max_search = norm_search_arr[1, :]
         except:
-            # Fallback using updated self.env.act_size property
             self.min_search = -1 * np.ones(self.env.act_size)
             self.max_search =  1 * np.ones(self.env.act_size)
 
-        # Setup actor networks
         self.actor = Actor(self.env.obs_size, self.env.act_size, self.actor_param).to(device)
         self.actor_target = Actor(self.env.obs_size, self.env.act_size, self.actor_param).to(device)
         self.actor_target.load_state_dict(self.actor.state_dict())
@@ -150,25 +140,19 @@ class TD3(object):
         self.critic1_target.load_state_dict(self.critic1.state_dict())
         self.critic1_optimizer = optim.Adam(self.critic1.parameters(), lr=self.critic_param['learning_rate'])
 
-        # Second critic (TD3 twin critic) to reduce Q-value overestimation
         self.critic2 = Critic(self.env.obs_size, self.env.act_size, self.critic_param).to(device)
         self.critic2_target = Critic(self.env.obs_size, self.env.act_size, self.critic_param).to(device)
         self.critic2_target.load_state_dict(self.critic2.state_dict())
         self.critic2_optimizer = optim.Adam(self.critic2.parameters(), lr=self.critic_param['learning_rate'])
 
-        # Alias so 'optimize.py' can probe 'agent.critic' and save the critic, as it
-        # does for DDPG/SAC. TD3 trains twins; 'critic1' is the one saved.
         self.critic = self.critic1
 
-        # Buffers
         self.replay_buffer = ReplayBuffer(self.env.obs_size, self.env.act_size, self.replay_buffer_size)
 
-        # Losses
         self.actor_losses = list()
         self.critic_losses = list()
         return
 
-    # Update actor/critic network parameters
     def policy_update(self):
         critic_loss = 0
         actor_loss  = 0
@@ -178,7 +162,6 @@ class TD3(object):
         min_search = torch.FloatTensor(self.min_search).detach()
         max_search = torch.FloatTensor(self.max_search).detach()
 
-        # Set up gradient steps
         assert self.grad_step > 0
         print(f"TD3: {self.grad_step} gradient steps used")
         g_step = self.grad_step
@@ -188,18 +171,16 @@ class TD3(object):
             print(f"TD3: Gradient step for critic/actor: ({g+1}/{g_step})     ", end="\r")
             state, action, next_state, reward, done = self.replay_buffer.sample(self.batch_size)
 
-            # 1. Update Critic
             if g % self.critic_param['grad_freq'] == 0:
                 with torch.no_grad():
-                    # Target policy smoothing: add clipped Gaussian noise to the
-                    # target action, then keep it within the search range.
+                    # Target policy smoothing
                     noise = (torch.randn_like(action) * self.policy_noise).clamp(
                         min=-self.policy_noise_clip, max=self.policy_noise_clip)
                     next_action = self.actor_target(next_state) + noise
                     next_action = torch.clamp(next_action, min=min_search, max=max_search)
-                    # Clipped double-Q: use the min of the two target critics
                     target_Q1 = self.critic1_target(next_state, next_action)
                     target_Q2 = self.critic2_target(next_state, next_action)
+                    # Use min to avoid overestimation
                     target_Q = torch.min(target_Q1, target_Q2)
                     target_Q = reward + ((1-done) * self.gamma * target_Q)
 
@@ -217,9 +198,9 @@ class TD3(object):
                 critic2_loss.backward()
                 self.critic2_optimizer.step()
 
-            # 2. Update Actor (Maximize the Critic's output)
             if g % self.actor_param['grad_freq'] == 0:
                 new_action = self.actor(state)
+                # Apply viol to prevent actor from going somewhere bad
                 viol = torch.clamp( (new_action)-max_search, min=0.0) + \
                     torch.clamp(-(new_action)+min_search, min=0.0)
                 viol_loss = self.lambda_coef * torch.linalg.norm(viol,ord=2,dim=1)
@@ -229,7 +210,7 @@ class TD3(object):
                 actor_loss.backward()
                 self.actor_optimizer.step()
 
-                # 3. Soft Update Target Networks
+                # Soft update
                 for param, target_param in zip(self.actor.parameters(), self.actor_target.parameters()):
                     target_param.data.copy_(self.tau * param.data + (1 - self.tau) * target_param.data)
 
@@ -251,14 +232,12 @@ class TD3(object):
             max_search = torch.FloatTensor(self.max_search).detach()
             min_search = torch.FloatTensor(self.min_search).detach()
 
-            # Shaping, adding noise, and clamping
             action = self.actor(torch.FloatTensor(state))
             expl_noise = torch.randn_like(action) * self.expl_noise
             action = action + expl_noise
             action = torch.clamp(action, min=min_search, max=max_search)
             return action.cpu().numpy()
 
-    # Training (Run the whole RL algorithm)
     def reset_time(self, mode):
         self.__setattr__(f'{mode}_start_time', time.perf_counter())
         return 0
@@ -273,14 +252,12 @@ class TD3(object):
         sim_time = 0
         iter_time_dict = dict()
 
-        # Training over sims
         sim        = 0
         episode    = 0
         step       = 0
         iter       = 0
         pass_count = 0
 
-        # Collect init design into history buffer and replay buffer
         print( "TD3: Run initialization")
         print(
             f"\nTD3: *** " +
@@ -306,7 +283,6 @@ class TD3(object):
                 pass_time = self.get_time('total')
             pass_count += 1
 
-        # Start the loop
         max_iter = self.max_iter
         start_iter = self.start_iter
         iter += 1
@@ -314,7 +290,6 @@ class TD3(object):
         sim  += 1
         state = info['obs'][0]
         while iter <= max_iter:
-            # Train agent after collecting sufficient data
             if iter >= start_iter:
                 self.policy_update()
 
@@ -339,7 +314,6 @@ class TD3(object):
                 self.expl_noise *= self.expl_noise_decay
                 self.expl_noise = max([self.expl_noise, self.expl_noise_min])
 
-            # Perform action and store result into history buffer
             self.reset_time('sim')
             info = self.env.step(action)
             sim_time += self.get_time('sim')
@@ -353,7 +327,6 @@ class TD3(object):
                 rew  = info['rew'][0] ,
             )
 
-            # Check if meet spec
             if info['rew'][0] >= 0:
                 print(f"TD3: Congratulations! Spec met at iter {iter} (sim {sim})!")
                 if pass_count == 0:
@@ -361,7 +334,6 @@ class TD3(object):
                 pass_count += 1
 
             print("TD3: Store current transition into replay buffer")
-            # Store data in replay buffer
             self.replay_buffer.add(
                 state = state,
                 action = info['act'][0],

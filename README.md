@@ -17,8 +17,6 @@ Besides, we also provide essential template files: `.bashrc`, `.cdsinit`, `.cdse
 - **`CDS_INST_DIR` / `SPECTRE_HOME`**: the `PATH` entries at the bottom of `.bashrc` are built from these, so leaving them empty means `spectremdl` is never found and all simulations fail
 - **`SPECTRE_SIM_DIR`**: must point at a writable scratch directory with room for simulation data. `ckts/<projName>/ckt.yaml` sets `sim_dir` to `${SPECTRE_SIM_DIR}/<projName>`, so if it is empty the path collapses to `/<projName>` and the run stops with `PermissionError: [Errno 13]` trying to create a directory at the filesystem root
 
-If your site needs extra setup such as a job scheduler, put it in `.bashrc_patch` and uncomment the `source .bashrc_patch` line at the bottom of `.bashrc`. That file is gitignored. Because it is sourced after the `PATH` setup, it cannot be used for `CDS_INST_DIR` or `SPECTRE_HOME`
-
 Don't forget to source `.bashrc` to get started
 ```
 source .bashrc

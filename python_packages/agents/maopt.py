@@ -8,13 +8,9 @@ from torch.func import grad_and_value, stack_module_state, functional_call, vmap
 from buffers.replay_buffer import ReplayBufferKT
 
 
-# CUDA setup
-# device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-device = torch.device('cpu')
-torch.set_num_threads(4)
+device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
 
-# Actor and critic networks
 class Actor(nn.Module):
     def __init__(self, state_size, action_size, actor_param):
         super(Actor, self).__init__()
@@ -63,7 +59,10 @@ class Critic(nn.Module):
 
 
 class MAOpt(object):
-    # Keyword parameters
+    """
+    Multi-Actor Optimization (MA-Opt) based on MA-Opt (DATE'24) and DNN-Opt
+    (DAC'21). Setting num_parallel = num_actor = 1 recovers DNN-Opt.
+    """
     param_dtype = {
         'max_sim': 'int',
         'max_iter': 'int',
@@ -94,10 +93,8 @@ class MAOpt(object):
     }
 
     def _correct_param_dtype(self, param, param_dtype):
-        # Ensure all expected keys in the schema exist in the input parameters
         assert all(key in param.keys() for key in param_dtype.keys())
         
-        # Set all hyperparameters
         out_param = dict()
         for key, value in param.items():
             if key not in param_dtype.keys():
@@ -106,14 +103,12 @@ class MAOpt(object):
             if dtype == 'bool':
                 out_param.update({key: bool(value)})
             elif dtype == 'int':
-                # Handle cases where scientific notation might be in the YAML (e.g., 1e6)
                 out_param.update({key: int(float(value))})
             elif dtype == 'float':
                 out_param.update({key: float(value)})
             elif dtype == 'str':
                 out_param.update({key: str(value)})
             elif isinstance(value, dict) and isinstance(dtype, dict):
-                # Recursive call for nested dictionaries (actor_param, critic_param)
                 out_param.update({key: self._correct_param_dtype(value, dtype)})
             else:
                 out_param.update({key: value})
@@ -122,14 +117,11 @@ class MAOpt(object):
 
     def __init__(self, env, **kwargs):
         self.env = env
-        # Convert to correct dtype using refactored method and dictionary
         config_fixed = self._correct_param_dtype(kwargs, self.param_dtype)
         
-        # Set all hyperparameters as attributes
         for key, value in config_fixed.items():
             self.__setattr__(key, value)
         
-        # Get search range for actors
         try:
             norm_search_arr = self.env.get_norm_search()
             self.min_search = norm_search_arr[0, :]
@@ -138,18 +130,15 @@ class MAOpt(object):
             self.min_search = -1 * np.ones(self.env.act_size)
             self.max_search =  1 * np.ones(self.env.act_size)
 
-        # Setup actor networks
         self.actors = list()
         num_actor = self.actor_param['num_actor']
         for _ in range(num_actor):
-            # Initialize actors within the normalized search range
             self.actors.append(Actor(self.env.des_size, self.env.des_size, self.actor_param).to(device))
         actor_params = list()
         for actor in self.actors:
             actor_params += list(actor.parameters())
         self.actor_optimizer = torch.optim.Adam(actor_params, lr=self.actor_param['learning_rate'])
 
-        # Setup critic networks
         self.critic = Critic(self.env.des_size, self.env.des_size, self.env.meas_size, self.critic_param).to(device)
         if self.critic_param['load_file'] != 'None':
             critic_state_dict = torch.load(self.critic_param['load_file'], map_location=device, weights_only=True)
@@ -157,10 +146,9 @@ class MAOpt(object):
         critic_params = self.critic.parameters()
         self.critic_optimizer = torch.optim.Adam(critic_params, lr=float(self.critic_param['learning_rate']))
 
-        # Buffers
+        # Requires saving meas (KT means knowledge-transferrable)
         self.replay_buffer = ReplayBufferKT(self.env.des_size, self.env.meas_size, self.replay_buffer_size)
 
-        # Losses
         self.actor_losses = list()
         self.critic_losses = list()
         return
@@ -171,11 +159,11 @@ class MAOpt(object):
         return actions, observations
 
     def create_pseudo_samples(self, actions, observations):
-        # Convert inputs back to np
         norm_des = actions.cpu().numpy()
         norm_meas = observations.cpu().numpy()
 
         num_des = norm_des.shape[0]
+        # Goal: create num_des ** 2 tuples for training
         des_a = np.repeat(norm_des, num_des, axis=0)
         des_b = np.tile(norm_des, (num_des, 1))
         pseudo_des = np.stack([des_a, des_b], axis=1)
@@ -188,9 +176,9 @@ class MAOpt(object):
             torch.from_numpy(pseudo_meas).float().to(device),
         )
 
-    # Update actor/critic network parameters
     def _compute_actor_loss(self, params, buffers, actions, min_search, max_search):
         delta_actions = functional_call(self.actors[0], (params, buffers), actions)
+        # Apply viol to prevent actor from going somewhere bad
         viol = torch.clamp( (actions+delta_actions)-max_search, min=0.0) + \
                torch.clamp(-(actions+delta_actions)+min_search, min=0.0)
         viol_loss = self.lambda_coef * torch.linalg.norm(viol,ord=2,dim=1)
@@ -234,7 +222,6 @@ class MAOpt(object):
         current_Q = self.critic(actions, delta_actions)
         critic_loss = F.mse_loss(current_Q, observations)
 
-        # Optimize the critic
         self.critic_optimizer.zero_grad()
         critic_loss.backward()
         self.critic_optimizer.step()
@@ -257,7 +244,6 @@ class MAOpt(object):
 
         print("MAOpt: Executing policy update ...")
 
-        # Set up gradient steps
         assert self.grad_step > 0
         print(f"MAOpt: {self.grad_step} gradient steps used")
         g_step = self.grad_step
@@ -268,7 +254,6 @@ class MAOpt(object):
         
         for g in range(g_step):
             print(f"MAOpt: Gradient step for critic/actor: ({g+1}/{g_step})     ", end="\r")
-            # Accessing refactored dictionary keys: grad_freq
             batch_tuple = self._sample_from_pseudo_samples(actions, delta_actions, observations)
             if g % self.critic_param['grad_freq'] == 0:
                 critic_loss = self.critic_update(*batch_tuple)
@@ -276,7 +261,6 @@ class MAOpt(object):
                 actor_loss = self.actor_update(batch_tuple[0])
         print( "\n")
 
-        # For debugging - using refactored loss list names
         print(f"MAOpt: Critic loss: {critic_loss}")
         print(f"MAOpt: Actor loss: {actor_loss}")
         self.actor_losses.append(actor_loss)
@@ -319,7 +303,6 @@ class MAOpt(object):
             final_actions = torch.clamp(final_actions, min=min_search, max=max_search)
             return final_actions.cpu().numpy()
 
-    # Training (Run the whole RL algorithm)
     def reset_time(self, mode):
         self.__setattr__(f'{mode}_start_time', time.perf_counter())
         return 0
@@ -334,12 +317,10 @@ class MAOpt(object):
         sim_time = 0
         iter_time_dict = dict()
         
-        # Training over sims
         sim        = 0
         iter       = 0
         pass_count = 0
 
-        # Collect init design into history buffer and replay buffer
         if self.use_init_des:
             print( "MAOpt: Run initialization")
             print(
@@ -371,7 +352,6 @@ class MAOpt(object):
                     pass_time = self.get_time('total')
                 pass_count += 1
 
-        # Start the loop
         assert self.max_sim == 0 or self.max_iter == 0
         if self.max_sim == 0:
             assert self.max_iter > 0
@@ -379,7 +359,6 @@ class MAOpt(object):
         if self.max_iter == 0:
             assert self.max_sim > 0
             max_iter = math.ceil(self.max_sim / self.num_parallel)
-        # Select action randomly or according to policy
         assert self.start_sim == 0 or self.start_iter == 0
         if self.start_sim == 0:
             assert self.start_iter > 0
@@ -393,7 +372,6 @@ class MAOpt(object):
             sim_start = sim + 1
             sim_end   = sim + self.num_parallel
 
-            # Train agent after collecting sufficient data
             if iter >= start_iter:
                 self.policy_update()
             
@@ -441,7 +419,6 @@ class MAOpt(object):
                 elite_samples = self.create_elite_samples(actions, observations)
                 actions = self.select_actions(elite_samples)
 
-            # Perform action and store result into history buffer
             self.reset_time('sim')
             if self.orig_reward:
                 info = self.env.step_maopt(actions)
@@ -459,7 +436,6 @@ class MAOpt(object):
                     rew  = info['rew'][i] ,
                 )
 
-                # Check if meet spec
                 if self.env.get_rew_from_norm_meas(info['obs'][i].reshape(1,-1)) >= 0:
                     print(f"MAOpt: Congratulations! Spec met at iter {iter} (sim {sim+i+1})!")
                     if pass_count == 0:
@@ -468,7 +444,6 @@ class MAOpt(object):
 
             print("MAOpt: Store current transition into replay buffer")
             for i in range(sim_end-sim_start+1):
-                # Store data in replay buffer
                 replay_kwargs = {
                     'act': info['act'][i],
                     'obs': info['obs'][i],
