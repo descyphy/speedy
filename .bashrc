@@ -54,9 +54,7 @@ export PYTHON_DIR=$(dirname $(which python))
 export PYTHONPATH=""
 export PYTHONPATH=${PYTHONPATH}:${PWD}/python_packages
 
-# Thread limits, matching torch.set_num_threads(4) in the agents. Without
-# these, each parallel simulation spawns as many BLAS threads as there are
-# cores and they contend with one another.
+# Thread limits. Without these, each parallel simulation spawns
 export OMP_NUM_THREADS=4
 export MKL_NUM_THREADS=4
 export OPENBLAS_NUM_THREADS=4
