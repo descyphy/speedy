@@ -1,4 +1,3 @@
-# Configuration for Speedy
 name: Speedy
 src_file: python_packages/agents/speedy.py
 random_seed: 114514
@@ -9,7 +8,7 @@ param:
     max_iter: 500
     num_parallel: 4
     start_sim: 0
-    start_iter: 9
+    start_iter: 9 # start applying policy instead of uniform samples
     use_init_des: false
     expl_noise: 0.05
     expl_noise_decay: 0.997
@@ -23,7 +22,7 @@ param:
         num_actor: 4
         grad_freq: 1
         learning_rate: 3e-4
-    critic_param: # Number of critic will only be one
+    critic_param:
         load_file: null
         num_layer: 4
         num_width: 2048

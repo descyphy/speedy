@@ -6,8 +6,8 @@ param:
   max_iter: 200
   num_parallel: 4
   start_sim: 0
-  start_iter: 9
+  start_iter: 9 # start applying policy instead of uniform samples
   # algorithm_parameters
-  num_restarts: 4 # Like num_actor in speedy
-  raw_samples: 256 # Like batch_size in speedy but in fact initial random samples
+  num_restarts: 4
+  raw_samples: 256
   replay_buffer_size: 1e6

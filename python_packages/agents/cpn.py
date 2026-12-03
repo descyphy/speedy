@@ -22,7 +22,7 @@ class CPN(object):
         'start_sim': 'int',
         'start_iter': 'int',
         'replay_buffer_size': 'int',
-        'num_candidates': 'int',  # Number of candidate points sampled (typically 1000-10000)
+        'num_candidates': 'int',
     }
 
     def _correct_param_dtype(self, param, param_dtype):

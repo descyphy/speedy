@@ -441,7 +441,7 @@ class MBPO:
                 viol = torch.clamp((sampled_action) - max_search, min=0.0) + \
                     torch.clamp(-(sampled_action) + min_search, min=0.0)
                 viol_loss = self.lambda_coef * torch.linalg.norm(viol, ord=2, dim=1)
-                actor_loss = (self.alpha * log_pi - torch.min(q1, q2) - viol_loss).mean()
+                actor_loss = (self.alpha * log_pi - torch.min(q1, q2) + viol_loss).mean()
 
                 self.actor_optimizer.zero_grad()
                 actor_loss.backward()

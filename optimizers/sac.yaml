@@ -1,15 +1,14 @@
-# Configuration for Speedy
 name: SAC
 src_file: python_packages/agents/sac.py
 random_seed: 114514
 param:
     max_iter: 700
-    start_iter: 33
+    start_iter: 33 # start applying policy instead of uniform samples
     episode_step: 100
     gamma: 0.99
     tau: 0.005
     alpha: 0.2
-    lambda_coef: 100
+    lambda_coef: 100 # Huge penalty in out-of-range designs
     replay_buffer_size: 1e6
     batch_size: 256
     grad_step: 10
@@ -18,7 +17,7 @@ param:
         num_width: 16
         grad_freq: 1
         learning_rate: 3e-4
-    critic_param: # Number of critic will only be one
+    critic_param:
         load_file: null
         num_layer: 4
         num_width: 2048

@@ -107,7 +107,7 @@ def main(
         else:
             if add_agent:
                 tokens = history_file.split('.')
-                tokens[-2] = f"{tokens[-2]}-agent={agent.__clase__.__name__}"
+                tokens[-2] = f"{tokens[-2]}-agent={agent.__class__.__name__}"
                 history_file = ".".join(tokens)
             if add_seed:
                 tokens = history_file.split('.')
@@ -122,7 +122,7 @@ def main(
         else:
             if add_agent:
                 tokens = runtime_file.split('.')
-                tokens[-2] = f"{tokens[-2]}-agent={agent.__clase__.__name__}"
+                tokens[-2] = f"{tokens[-2]}-agent={agent.__class__.__name__}"
                 runtime_file = ".".join(tokens)
             if add_seed:
                 tokens = runtime_file.split('.')
@@ -137,7 +137,7 @@ def main(
         else:
             if add_agent:
                 tokens = critic_file.split('.')
-                tokens[-2] = f"{tokens[-2]}-agent={agent.__clase__.__name__}"
+                tokens[-2] = f"{tokens[-2]}-agent={agent.__class__.__name__}"
                 critic_file = ".".join(tokens)
             if add_seed:
                 tokens = critic_file.split('.')
@@ -149,7 +149,6 @@ def main(
                 critic_file = ".".join(tokens)
         
         history_buffer.save(history_file)
-        print(f"Optimize: History buffer saved in {runtime_file}")
         yaml_ext.file_dump(time_dict, runtime_file)
         print(f"Optimize: Time information saved in {runtime_file}")
         try:

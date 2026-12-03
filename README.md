@@ -1,7 +1,9 @@
-## Getting started
-This is a repo to demonstrate the optimization platform mentioned in the SPEEDY paper. AnalogGym amplifiers using our customized PCells derived from Cadence's gpdk045 PDK were demonstrated.
+This is the official repository for the SPEEDY paper, which will be presented at 2027 Design, Automation and Test in Europe Conference in Dresden, Germany. See [Citation](#citation) for how to cite it
 
-To create a Python environment, we recommend using conda with our environment setup `environment.yml`. Please type the following command under the home directory of this repo.
+## Getting started
+This is a repo to demonstrate the optimization platform mentioned in the SPEEDY paper. AnalogGym amplifiers using our customized PCells derived from Cadence's gpdk045 PDK are demonstrated.
+
+This repo requires Python 3.14. To create the Python environment, we recommend using conda with our environment setup `environment.yml`, which installs Python 3.14 and all required packages. Please type the following command under the home directory of this repo.
 ```
 conda env create -f environment.yml
 ```
@@ -53,7 +55,7 @@ We will go through the details of DFCFC1 as an example
 
 1. The DFCFC1 optimization task is stored under `ckts/DFCFC1_AnalogGym`
 2. In `ckt.yaml`, you can set up which simulation directory or des/meas CSVs for optimization
-3. In `des.yaml`, you can set up the normalization and search range by setting min/max_value and min/max_search. Also, init_value is for DDPG/SAC since they require initial states. If you don't want to specify the design range, you can also use pcell and pcell_param to call the default, which is stored in `pdk/gpdk045_ext.yaml` and `pdk/analogLib.yaml`
+3. In `des.yaml`, you can set up the normalization and search range by setting min/max_value and min/max_search. Also, init_value is for DDPG [4] and SAC [6] since they require initial states. If you don't want to specify the design range, you can also use pcell and pcell_param to call the default, which is stored in `pdk/gpdk045_ext.yaml` and `pdk/analogLib.yaml`
 4. In `meas.yaml`, we support linear/logarithmic (lin/log) normalization method (norm_method) with a specified coefficient (norm_coef). For example,
     - If norm_method is lin and norm_coef is 1 for performance variable *y*, it creates 1 * *y*
     - If norm_method is log and norm_coef is 0.05 for performance variable *y*, it creates 0.05 * log<sub>10</sub>*y*
@@ -75,24 +77,58 @@ and so on
 ## Available optimizers
 Each optimizer is a YAML file under `optimizers/` paired with an agent under `python_packages/agents/`. Swap the third argument of `scripts/optimize.py` to switch algorithms
 
-| Optimizer | Config |
-| --- | --- |
-| SPEEDY | `optimizers/speedy.yaml` |
-| MA-Opt | `optimizers/maopt.yaml` |
-| DNN-Opt | `optimizers/maopt.yaml` * |
-| qLogEI | `optimizers/qlogei.yaml` |
-| DDPG | `optimizers/ddpg.yaml` |
-| TD3 | `optimizers/td3.yaml` |
-| SAC | `optimizers/sac.yaml` |
-| PPO | `optimizers/ppo.yaml` |
-| MBPO | `optimizers/mbpo.yaml` |
-| CPN | `optimizers/cpn.yaml` |
+| Optimizer | Config | Reference |
+| --- | --- | --- |
+| SPEEDY | `optimizers/speedy.yaml` | This work |
+| MA-Opt | `optimizers/maopt.yaml` | [1] |
+| DNN-Opt | `optimizers/maopt.yaml` * | [2] |
+| qLogEI | `optimizers/qlogei.yaml` | [3] |
+| DDPG | `optimizers/ddpg.yaml` | [4] |
+| TD3 | `optimizers/td3.yaml` | [5] |
+| SAC | `optimizers/sac.yaml` | [6] |
+| PPO | `optimizers/ppo.yaml` | [7] |
+| MBPO | `optimizers/mbpo.yaml` | [8] |
+| CPN | `optimizers/cpn.yaml` | [9] |
 
-\* DNN-Opt shares the MA-Opt agent. To run it, set `num_parallel: 1` and `actor_param.num_actor: 1` in `optimizers/maopt.yaml`
+\* DNN-Opt [2] shares the MA-Opt [1] agent. To run it, set `num_parallel: 1` and `actor_param.num_actor: 1` in `optimizers/maopt.yaml`
 
-For the algorithms behind each baseline, please refer to the corresponding references in our manuscript
+For the algorithms behind each baseline, please refer to the corresponding references in our manuscript. They are listed under [References](#references)
 
 Notes on the baselines:
-- Parallel exploration (`num_parallel`) is SPEEDY's contribution, so the off-policy RL baselines (DDPG, TD3, SAC, MBPO) run one design per iteration. PPO keeps its batching because it is on-policy and collects a batch of rollouts by construction
+- Parallel exploration (`num_parallel`) is SPEEDY's contribution, so the off-policy RL baselines (DDPG [4], TD3 [5], SAC [6], MBPO [8]) run one design per iteration. PPO [7] keeps its batching because it is on-policy and collects a batch of rollouts by construction
 - `max_iter` is not equal across optimizers. The budgets are set against how expensive each algorithm is per iteration, so do not expect an equal simulation count
-- CPN requires the `tabpfn` package, which is already included in `environment.yml`. It is the only optimizer that needs it
+- CPN [9] requires the `tabpfn` package, which is already included in `environment.yml`. It is the only optimizer that needs it
+    - Different from the original CPN work [9], we uses the updated TabPFN v3 model, so `tabpfn` is pinned to `8.5.0` in `environment.yml`
+    - See the original repo link for more details: https://github.com/PriorLabs/TabPFN
+
+## Citation
+If you use this repo, please cite our paper below. The entry will be updated once the IEEE Xplore link is available
+```bibtex
+@inproceedings{yao_speedy_2026,
+    address = {Dresden, Germany},
+    title = {{SPEEDY}: Single-Step {RL} Framework for Efficient Analog Circuit Sizing Optimization},
+    booktitle = {2027 {Design}, {Automation} and {Test} in {Europe} {Conference} and {Exhibition} ({DATE})},
+    author = {Yao, Chun-Yen and Wu, Chun-Yen and Guarrera, Matteo and Chu, Dinh-Bao and Luo, Qihao and Liaw, Sasan and Venkatraman, Aarthi and Sangiovanni-Vincentelli, Alberto and Nuzzo, Pierluigi and Muller, Rikky},
+    month = mar,
+    year = {2027},
+}
+```
+
+## References
+[1] Y. Choi, M. Choi, K. Lee, and S. Kang, "MA-Opt: Reinforcement learning-based analog circuit optimization using multi-actors," in *2023 Design, Automation and Test in Europe Conference and Exhibition (DATE)*, Antwerp, Belgium, Apr. 2023.
+
+[2] A. F. Budak, P. Bhansali, B. Liu, N. Sun, D. Z. Pan, and C. V. Kashyap, "DNN-Opt: An RL inspired optimization for analog circuit sizing using deep neural networks," in *2021 58th ACM/IEEE Design Automation Conference (DAC)*, San Francisco, CA, USA, Dec. 2021.
+
+[3] S. Ament, S. Daulton, D. Eriksson, M. Balandat, and E. Bakshy, "Unexpected improvements to expected improvement for Bayesian optimization," in *Advances in Neural Information Processing Systems (NeurIPS)*, New Orleans, LA, USA, Dec. 2023.
+
+[4] T. P. Lillicrap *et al.*, "Continuous control with deep reinforcement learning," in *International Conference on Learning Representations (ICLR)*, San Juan, Puerto Rico, 2016.
+
+[5] S. Fujimoto, H. van Hoof, and D. Meger, "Addressing function approximation error in actor-critic methods," in *Proceedings of the 35th International Conference on Machine Learning (ICML)*, Stockholm, Sweden, Jul. 2018, pp. 1587–1596.
+
+[6] T. Haarnoja, A. Zhou, P. Abbeel, and S. Levine, "Soft actor-critic: Off-policy maximum entropy deep reinforcement learning with a stochastic actor," in *Proceedings of the 35th International Conference on Machine Learning (ICML)*, Stockholm, Sweden, Jul. 2018, pp. 1861–1870.
+
+[7] J. Schulman, F. Wolski, P. Dhariwal, A. Radford, and O. Klimov, "Proximal policy optimization algorithms," *arXiv preprint arXiv:1707.06347*, 2017.
+
+[8] M. Janner, J. Fu, M. Zhang, and S. Levine, "When to trust your model: Model-based policy optimization," in *Proceedings of the 33rd International Conference on Neural Information Processing Systems (NeurIPS)*, Red Hook, NY, USA, Dec. 2019, pp. 12519–12530.
+
+[9] Z. Liu, K. Huang, Q. Mei, and Y. Hu, "Exploiting function-family structure in analog circuit optimization," in *2026 63rd ACM/IEEE Design Automation Conference (DAC)*, Long Beach, CA, USA, Jul. 2026.

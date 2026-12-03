@@ -1,4 +1,3 @@
-# Configuration for Speedy
 name: MAOpt
 src_file: python_packages/agents/maopt.py
 random_seed: 114514
@@ -7,10 +6,10 @@ param:
     max_iter: 500
     num_parallel: 4
     start_sim: 0
-    start_iter: 9
+    start_iter: 9 # start applying policy instead of uniform samples
     use_init_des: false
-    orig_reward: true
-    lambda_coef: 100
+    orig_reward: false
+    lambda_coef: 100 # Huge penalty in out-of-range designs
     replay_buffer_size: 1e6
     batch_size: 256
     elite_size: 256
@@ -21,7 +20,7 @@ param:
         num_width: 16
         grad_freq: 1
         learning_rate: 3e-4
-    critic_param: # Number of critic will only be one
+    critic_param:
         load_file: null
         num_layer: 4
         num_width: 2048

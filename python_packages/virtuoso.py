@@ -1,4 +1,4 @@
-import os, asyncio, subprocess, time, atexit
+import asyncio, time
 from datetime import timedelta
 import numpy as np
 
@@ -15,6 +15,7 @@ class Var():
         'm': -3,
         '' : 0,
         'k': 3,
+        'K': 3,
         'M': 6,
         'G': 9,
         'T': 12

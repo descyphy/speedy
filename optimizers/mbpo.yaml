@@ -1,19 +1,19 @@
-# Configuration for MBPO (SAC + learned model + branched rollouts)
+# Following the implementation from the original paper, our MBPO is based on SAC
 name: MBPO
 src_file: python_packages/agents/mbpo.py
 random_seed: 114514
 param:
-    # ---- inherited SAC knobs ----
+    # inherited from SAC
     max_iter: 500
-    start_iter: 33
+    start_iter: 33 # start applying policy instead of uniform samples
     episode_step: 100
     gamma: 0.99
     tau: 0.005
     alpha: 0.2
-    lambda_coef: 100
+    lambda_coef: 100 # Huge penalty in out-of-range designs
     replay_buffer_size: 1e6
     batch_size: 256
-    grad_step: 10            # G: policy updates per env step (MBPO uses a high UTD ratio)
+    grad_step: 10
     actor_param:
         num_layer: 4
         num_width: 16
@@ -25,17 +25,17 @@ param:
         num_width: 2048
         grad_freq: 1
         learning_rate: 3e-4
-    # ---- MBPO-specific knobs ----
-    real_ratio: 0.1          # fraction of REAL data in each SAC batch
-    model_train_freq: 32     # refit the model every N env steps (= iters = sims here)
-    rollout_length: 1        # k; start at 1 (ramp up if state carries dynamics)
-    rollout_batch: 256       # M: start states per rollout round
+    # MBPO extension
+    real_ratio: 0.1          # ratio of the sampled tuples from augmented buffer for critic/actor training
+    model_train_freq: 32     # refit the model every N iterations
+    rollout_length: 1        
+    rollout_batch: 256       # create 256 rollout traces to every iteration. Append all transitions to the augmented buffer
     model_buffer_size: 1e5
     model_param:
-        ensemble_size: 7     # paper value (Table 1)
-        num_elites: 5        # code-ism; set == ensemble_size to be paper-faithful
+        ensemble_size: 7     # number of state-transition prediction NNs
+        num_elites: 5        # find the NNs that predict the most similar outputs, and pick one output from the elite NNs
         num_layer: 4
         num_width: 2048
         learning_rate: 1e-3
-        model_batch: 256     # minibatch for model training
-        model_grad_steps: 10   # gradient steps per model refit (warm-started each time)
+        model_batch: 256
+        model_grad_steps: 10
