@@ -6,17 +6,15 @@ param:
     num_parallel: 4      # Parallel trajectories collected per policy update
     episode_step: 100
     gamma: 0.99
-    epsilon: 0.2         # Clipping range of the surrogate objective
+    epsilon: 0.2
     lambda_coef: 100     # Huge penalty in out-of-range designs
-    max_grad_norm: 0.5   # 0 disables gradient clipping
-    norm_adv: false      # Only worth enabling with a large num_parallel
-    grad_step: 10        # PPO epochs over the current rollout
+    grad_step: 10
     actor_param:
         num_layer: 4
         num_width: 16
         grad_freq: 1
         learning_rate: 3e-4
-    critic_param: # Number of critic will only be one
+    critic_param:
         load_file: null
         num_layer: 4
         num_width: 2048

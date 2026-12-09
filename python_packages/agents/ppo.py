@@ -88,8 +88,6 @@ class PPO:
         'gamma': 'float',
         'epsilon': 'float',
         'lambda_coef': 'float',
-        'max_grad_norm': 'float',
-        'norm_adv': 'bool',
         'grad_step': 'int',
         'actor_param': {
             'num_layer': 'int',
@@ -163,11 +161,6 @@ class PPO:
         self.critic_losses = list()
         return
 
-    def _clip_grad(self, parameters):
-        if self.max_grad_norm > 0:
-            nn.utils.clip_grad_norm_(parameters, self.max_grad_norm)
-        return
-
     def policy_update(self, rollout):
         critic_loss = 0
         actor_loss  = 0
@@ -191,8 +184,6 @@ class PPO:
             next_value = self.critic(next_state)
             target = reward + (1 - terminated) * self.gamma * next_value # Q value
             advantage = target - value
-            if self.norm_adv and advantage.numel() > 1:
-                advantage = (advantage - advantage.mean()) / (advantage.std() + 1e-8)
 
         assert self.grad_step > 0
         print(f"PPO: {self.grad_step} gradient steps used")
@@ -216,7 +207,7 @@ class PPO:
 
                 self.actor_optimizer.zero_grad()
                 actor_loss.backward()
-                self._clip_grad(self.actor.parameters())
+                nn.utils.clip_grad_norm_(self.actor.parameters(), 0.5)
                 self.actor_optimizer.step()
 
             if g % self.critic_param['grad_freq'] == 0:
@@ -225,7 +216,7 @@ class PPO:
 
                 self.critic_optimizer.zero_grad()
                 critic_loss.backward()
-                self._clip_grad(self.critic.parameters())
+                nn.utils.clip_grad_norm_(self.critic.parameters(), 0.5)
                 self.critic_optimizer.step()
         print( "\n")
         print(f"PPO: Critic loss: {critic_loss}")
