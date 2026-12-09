@@ -53,7 +53,7 @@ We will go through the details of DFCFC1 as an example
 
 1. The DFCFC1 optimization task is stored under `ckts/DFCFC1_AnalogGym`
 2. In `ckt.yaml`, you can set up which simulation directory or des/meas CSVs for optimization
-3. In `des.yaml`, you can set up the normalization and search range by setting min/max_value and min/max_search. Also, init_value is for DDPG [4] and SAC [6] since they require initial states. If you don't want to specify the design range, you can also use pcell and pcell_param to call the default, which is stored in `pdk/gpdk045_ext.yaml` and `pdk/analogLib.yaml`
+3. In `des.yaml`, you can set up the normalization and search range by setting min/max_value and min/max_search. min/max_search is for design range refinement, which only SPEEDY supports. Also, init_value is for DDPG [4] and SAC [6] since they require initial states. If you don't want to specify the design range, you can also use pcell and pcell_param to call the default, which is stored in `pdk/gpdk045_ext.yaml` and `pdk/analogLib.yaml`
 4. In `meas.yaml`, we support linear/logarithmic (lin/log) normalization method (norm_method) with a specified coefficient (norm_coef). For example,
     - If norm_method is lin and norm_coef is 1 for performance variable *y*, it creates 1 * *y*
     - If norm_method is log and norm_coef is 0.05 for performance variable *y*, it creates 0.05 * log<sub>10</sub>*y*

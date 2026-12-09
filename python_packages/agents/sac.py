@@ -89,7 +89,6 @@ class SAC:
         'gamma': 'float',
         'tau': 'float',
         'alpha': 'float',
-        'lambda_coef': 'float',
         'replay_buffer_size': 'int',
         'batch_size': 'int',
         'grad_step': 'int',
@@ -137,14 +136,6 @@ class SAC:
         
         for key, value in config_fixed.items():
             self.__setattr__(key, value)
-        
-        try:
-            norm_search_arr = self.env.get_norm_search()
-            self.min_search = norm_search_arr[0, :]
-            self.max_search = norm_search_arr[1, :]
-        except:
-            self.min_search = -1 * np.ones(self.env.act_size)
-            self.max_search =  1 * np.ones(self.env.act_size)
 
         self.actor = GaussianActor(self.env.obs_size, self.env.act_size, self.actor_param).to(device)
         self.critic = TwinCritic(self.env.obs_size, self.env.act_size, self.critic_param).to(device)
@@ -166,9 +157,6 @@ class SAC:
 
         print("SAC: Executing policy update ...")
 
-        min_search = torch.FloatTensor(self.min_search).detach()
-        max_search = torch.FloatTensor(self.max_search).detach()
-        
         assert self.grad_step > 0
         print(f"SAC: {self.grad_step} gradient steps used")
         g_step = self.grad_step
@@ -196,12 +184,8 @@ class SAC:
             if g % self.actor_param['grad_freq'] == 0:
                 sampled_action, log_pi = self.actor.sample(state)
                 q1, q2 = self.critic(state, sampled_action)
-                # Apply viol to prevent actor from going somewhere bad
-                viol = torch.clamp( (sampled_action)-max_search, min=0.0) + \
-                    torch.clamp(-(sampled_action)+min_search, min=0.0)
-                viol_loss = self.lambda_coef * torch.linalg.norm(viol,ord=2,dim=1)
                 # Use min to avoid overestimation
-                actor_loss = (self.alpha * log_pi - torch.min(q1, q2) + viol_loss).mean()
+                actor_loss = (self.alpha * log_pi - torch.min(q1, q2)).mean()
 
                 self.actor_optimizer.zero_grad()
                 actor_loss.backward()
@@ -218,12 +202,8 @@ class SAC:
         return
 
     def select_action(self, state):
-        with torch.no_grad():        
-            max_search = torch.FloatTensor(self.max_search).detach()
-            min_search = torch.FloatTensor(self.min_search).detach()
-            
+        with torch.no_grad():
             action, _ = self.actor.sample(torch.FloatTensor(state).unsqueeze(0))
-            action = torch.clamp(action, min=min_search, max=max_search)
             return action.cpu().numpy()
 
     def reset_time(self, mode):
@@ -295,7 +275,7 @@ class SAC:
 
             if iter < start_iter:
                 print("SAC: Select action using uniform distribution")
-                action = np.random.uniform(low=self.min_search, high=self.max_search, size=(1, self.env.act_size))
+                action = np.random.uniform(low=-1.0, high=1.0, size=(1, self.env.act_size))
             else:
                 print(f"SAC: Select action using stochastic policy")
                 action = self.select_action(state)

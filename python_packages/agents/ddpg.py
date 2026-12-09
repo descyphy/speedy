@@ -70,7 +70,6 @@ class DDPG(object):
         'expl_noise_min': 'float',
         'gamma': 'float',
         'tau': 'float',
-        'lambda_coef': 'float',
         'replay_buffer_size': 'int',
         'batch_size': 'int',
         'grad_step': 'int',
@@ -119,14 +118,6 @@ class DDPG(object):
         for key, value in config_fixed.items():
             self.__setattr__(key, value)
         
-        try:
-            norm_search_arr = self.env.get_norm_search()
-            self.min_search = norm_search_arr[0, :]
-            self.max_search = norm_search_arr[1, :]
-        except:
-            self.min_search = -1 * np.ones(self.env.act_size)
-            self.max_search =  1 * np.ones(self.env.act_size)
-
         self.actor = Actor(self.env.obs_size, self.env.act_size, self.actor_param).to(device)
         self.actor_target = Actor(self.env.obs_size, self.env.act_size, self.actor_param).to(device)
         self.actor_target.load_state_dict(self.actor.state_dict())
@@ -149,9 +140,6 @@ class DDPG(object):
 
         print("DDPG: Executing policy update ...")
 
-        min_search = torch.FloatTensor(self.min_search).detach()
-        max_search = torch.FloatTensor(self.max_search).detach()
-        
         assert self.grad_step > 0
         print(f"DDPG: {self.grad_step} gradient steps used")
         g_step = self.grad_step
@@ -174,12 +162,7 @@ class DDPG(object):
                 self.critic_optimizer.step()
 
             if g % self.actor_param['grad_freq'] == 0:
-                new_action = self.actor(state)
-                # Apply viol to prevent actor from going somewhere bad
-                viol = torch.clamp( (new_action)-max_search, min=0.0) + \
-                    torch.clamp(-(new_action)+min_search, min=0.0)
-                viol_loss = self.lambda_coef * torch.linalg.norm(viol,ord=2,dim=1)
-                actor_loss = -(self.critic(state, new_action) - viol_loss).mean()
+                actor_loss = -self.critic(state, self.actor(state)).mean()
             
                 self.actor_optimizer.zero_grad()
                 actor_loss.backward()
@@ -200,14 +183,11 @@ class DDPG(object):
         return
 
     def select_action(self, state):
-        with torch.no_grad():        
-            max_search = torch.FloatTensor(self.max_search).detach()
-            min_search = torch.FloatTensor(self.min_search).detach()
-            
+        with torch.no_grad():
             action = self.actor(torch.FloatTensor(state))
             expl_noise = torch.randn_like(action) * self.expl_noise
             action = action + expl_noise
-            action = torch.clamp(action, min=min_search, max=max_search)
+            action = torch.clamp(action, min=-1.0, max=1.0)
             return action.cpu().numpy()
 
     def reset_time(self, mode):
@@ -281,7 +261,7 @@ class DDPG(object):
 
             if iter < start_iter:
                 print("DDPG: Select action using uniform distribution")
-                action = np.random.uniform(low=self.min_search, high=self.max_search, size=(1, self.env.act_size))
+                action = np.random.uniform(low=-1.0, high=1.0, size=(1, self.env.act_size))
             else:
                 print(f"DDPG: Select action using policy with noise sigma = {self.expl_noise:.4f}")
                 action = self.select_action(state)

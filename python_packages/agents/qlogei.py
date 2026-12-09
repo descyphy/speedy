@@ -72,15 +72,7 @@ class qLogEI(object):
         
         for key, value in config_fixed.items():
             self.__setattr__(key, value)
-        
-        try:
-            norm_search_arr = self.env.get_norm_search()
-            self.min_search = norm_search_arr[0, :]
-            self.max_search = norm_search_arr[1, :]
-        except:
-            self.min_search = -1 * np.ones(self.env.act_size)
-            self.max_search =  1 * np.ones(self.env.act_size)
-        
+
         self.replay_buffer = ReplayBufferNoState(self.env.act_size, self.replay_buffer_size)
         return
 
@@ -90,9 +82,7 @@ class qLogEI(object):
 
     def policy_update_and_select_actions(self):
         print("qLogEI: Executing policy update ...")
-        min_search = torch.FloatTensor(self.min_search).to(device=device, dtype=torch.double).detach()
-        max_search = torch.FloatTensor(self.max_search).to(device=device, dtype=torch.double).detach()
-        bounds = torch.stack([min_search, max_search])
+        bounds = torch.stack([-torch.ones(self.env.act_size), torch.ones(self.env.act_size)]).to(device=device, dtype=torch.double)
 
         actions, rewards = self.sample_from_replay_buffer()
         actions = actions.to(device=device, dtype=torch.double)
@@ -200,7 +190,7 @@ class qLogEI(object):
 
             if iter < start_iter:
                 print("qLogEI: Select action using uniform distribution")
-                actions = np.random.uniform(low=self.min_search, high=self.max_search, size=(self.num_parallel, self.env.act_size))
+                actions = np.random.uniform(low=-1.0, high=1.0, size=(self.num_parallel, self.env.act_size))
             else:
                 print(f"qLogEI: Select action using policy")
                 actions = self.policy_update_and_select_actions()

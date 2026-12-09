@@ -122,14 +122,6 @@ class MAOpt(object):
         for key, value in config_fixed.items():
             self.__setattr__(key, value)
         
-        try:
-            norm_search_arr = self.env.get_norm_search()
-            self.min_search = norm_search_arr[0, :]
-            self.max_search = norm_search_arr[1, :]
-        except:
-            self.min_search = -1 * np.ones(self.env.act_size)
-            self.max_search =  1 * np.ones(self.env.act_size)
-
         self.actors = list()
         num_actor = self.actor_param['num_actor']
         for _ in range(num_actor):
@@ -176,11 +168,10 @@ class MAOpt(object):
             torch.from_numpy(pseudo_meas).float().to(device),
         )
 
-    def _compute_actor_loss(self, params, buffers, actions, min_search, max_search):
+    def _compute_actor_loss(self, params, buffers, actions):
         delta_actions = functional_call(self.actors[0], (params, buffers), actions)
-        # Apply viol to prevent actor from going somewhere bad
-        viol = torch.clamp( (actions+delta_actions)-max_search, min=0.0) + \
-               torch.clamp(-(actions+delta_actions)+min_search, min=0.0)
+        # Apply viol to keep actions+delta_actions inside [-1, 1]
+        viol = torch.clamp(torch.abs(actions+delta_actions)-1.0, min=0.0)
         viol_loss = self.lambda_coef * torch.linalg.norm(viol,ord=2,dim=1)
         if self.orig_reward:
             q_mu = self.env.get_rew_from_norm_meas_maopt(self.critic(actions, delta_actions))
@@ -189,17 +180,15 @@ class MAOpt(object):
         total_loss = q_mu - viol_loss
         return -total_loss.mean()
 
-    def _compute_total_loss(self, params, buffers, actions, min_search, max_search):
-        losses = vmap(self._compute_actor_loss, in_dims=(0,0,None,None,None))(params, buffers, actions, min_search, max_search)
+    def _compute_total_loss(self, params, buffers, actions):
+        losses = vmap(self._compute_actor_loss, in_dims=(0,0,None))(params, buffers, actions)
         return losses.sum()
 
     def actor_update(self, actions):
         actions       = actions.detach()
-        min_search = torch.FloatTensor(self.min_search).detach()
-        max_search = torch.FloatTensor(self.max_search).detach()
-        
+
         params, buffers = stack_module_state(self.actors)
-        grads, total_loss = grad_and_value(self._compute_total_loss)(params, buffers, actions, min_search, max_search)
+        grads, total_loss = grad_and_value(self._compute_total_loss)(params, buffers, actions)
         
         self.actor_optimizer.zero_grad()
         for i, actor in enumerate(self.actors):
@@ -292,15 +281,12 @@ class MAOpt(object):
     def select_actions(self, elite_samples):
         print("MAOpt: Select top designs from elite samples")
         
-        min_search = torch.FloatTensor(self.min_search).detach()
-        max_search = torch.FloatTensor(self.max_search).detach()
-        
         with torch.no_grad():
             params, buffers = stack_module_state(self.actors)
             select_actions_vmap = vmap(self._select_single_action, in_dims=(0,0,None))
             final_actions = select_actions_vmap(params, buffers, elite_samples)
             final_actions = final_actions[:,0,:]
-            final_actions = torch.clamp(final_actions, min=min_search, max=max_search)
+            final_actions = torch.clamp(final_actions, min=-1.0, max=1.0)
             return final_actions.cpu().numpy()
 
     def reset_time(self, mode):
@@ -412,7 +398,7 @@ class MAOpt(object):
 
             if iter < start_iter:
                 print("MAOpt: Select action using uniform distribution")
-                actions = np.random.uniform(low=self.min_search, high=self.max_search, size=(self.num_parallel, self.env.act_size))
+                actions = np.random.uniform(low=-1.0, high=1.0, size=(self.num_parallel, self.env.act_size))
             else:
                 print(f"MAOpt: Select action using from elite buffer")
                 actions, observations = self.sample_from_replay_buffer()

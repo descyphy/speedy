@@ -10,7 +10,6 @@ param:
     gamma: 0.99
     tau: 0.005
     alpha: 0.2
-    lambda_coef: 100 # Huge penalty in out-of-range designs
     replay_buffer_size: 1e6
     batch_size: 256
     grad_step: 10

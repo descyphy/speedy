@@ -7,7 +7,6 @@ param:
     episode_step: 100
     gamma: 0.99
     epsilon: 0.2
-    lambda_coef: 100     # Huge penalty in out-of-range designs
     grad_step: 10
     actor_param:
         num_layer: 4

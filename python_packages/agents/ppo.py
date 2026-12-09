@@ -87,7 +87,6 @@ class PPO:
         'episode_step': 'int',
         'gamma': 'float',
         'epsilon': 'float',
-        'lambda_coef': 'float',
         'grad_step': 'int',
         'actor_param': {
             'num_layer': 'int',
@@ -137,14 +136,6 @@ class PPO:
         assert self.num_parallel > 0
         assert self.episode_step > 0
 
-        try:
-            norm_search_arr = self.env.get_norm_search()
-            self.min_search = norm_search_arr[0, :]
-            self.max_search = norm_search_arr[1, :]
-        except:
-            self.min_search = -1 * np.ones(self.env.act_size)
-            self.max_search =  1 * np.ones(self.env.act_size)
-
         self.actor = GaussianActor(self.env.obs_size, self.env.act_size, self.actor_param).to(device)
         self.critic = Critic(self.env.obs_size, self.critic_param).to(device)
 
@@ -166,9 +157,6 @@ class PPO:
         actor_loss  = 0
 
         print("PPO: Executing policy update ...")
-
-        min_search = torch.FloatTensor(self.min_search).detach()
-        max_search = torch.FloatTensor(self.max_search).detach()
 
         state       = rollout['state']
         raw_action  = rollout['raw_action']
@@ -195,15 +183,11 @@ class PPO:
 
             if g % self.actor_param['grad_freq'] == 0:
                 # new_log_pi is the actor NN to be updated
-                new_action, new_log_pi = self.actor.evaluate(state, raw_action)
+                _, new_log_pi = self.actor.evaluate(state, raw_action)
                 ratio = torch.exp(new_log_pi - old_log_pi)
                 unclipped = ratio * advantage
                 clipped = torch.clamp(ratio, 1-self.epsilon, 1+self.epsilon) * advantage
-                # Apply viol to prevent actor from going somewhere bad
-                viol = torch.clamp( (new_action)-max_search, min=0.0) + \
-                    torch.clamp(-(new_action)+min_search, min=0.0)
-                viol_loss = self.lambda_coef * torch.linalg.norm(viol,ord=2,dim=1,keepdim=True)
-                actor_loss = -(torch.min(unclipped, clipped) - viol_loss).mean()
+                actor_loss = -torch.min(unclipped, clipped).mean()
 
                 self.actor_optimizer.zero_grad()
                 actor_loss.backward()
@@ -227,15 +211,11 @@ class PPO:
 
     def select_actions(self, states):
         with torch.no_grad():
-            max_search = torch.FloatTensor(self.max_search).detach()
-            min_search = torch.FloatTensor(self.min_search).detach()
-
             state = torch.FloatTensor(states)
             action, raw_action, log_prob = self.actor.sample(state)
             value = self.critic(state)
 
-            env_action = torch.clamp(action, min=min_search, max=max_search)
-            return env_action.cpu().numpy(), raw_action, log_prob, value
+            return action.cpu().numpy(), raw_action, log_prob, value
 
     def reset_time(self, mode):
         self.__setattr__(f'{mode}_start_time', time.perf_counter())

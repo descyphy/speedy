@@ -60,15 +60,7 @@ class CPN(object):
         
         for key, value in config_fixed.items():
             self.__setattr__(key, value)
-        
-        try:
-            norm_search_arr = self.env.get_norm_search()
-            self.min_search = norm_search_arr[0, :]
-            self.max_search = norm_search_arr[1, :]
-        except:
-            self.min_search = -1 * np.ones(self.env.act_size)
-            self.max_search =  1 * np.ones(self.env.act_size)
-        
+
         self.replay_buffer = ReplayBufferNoState(self.env.act_size, self.replay_buffer_size)
         
         print("CPN: Initializing TabPFN v3 surrogate model...")
@@ -126,8 +118,8 @@ class CPN(object):
         print(f"CPN: Sampling {self.num_candidates} candidate points uniformly from design space...")
         # Randomly sample candidate pool
         X_cand = np.random.uniform(
-            low=self.min_search, 
-            high=self.max_search, 
+            low=-1.0,
+            high=1.0,
             size=(self.num_candidates, self.env.act_size)
         )
 
@@ -196,7 +188,7 @@ class CPN(object):
 
             if iter < start_iter:
                 print("CPN: Select action using uniform distribution")
-                actions = np.random.uniform(low=self.min_search, high=self.max_search, size=(1, self.env.act_size))
+                actions = np.random.uniform(low=-1.0, high=1.0, size=(1, self.env.act_size))
             else:
                 print("CPN: Select action using CPN-DEI policy")
                 actions = self.policy_update_and_select_actions()
