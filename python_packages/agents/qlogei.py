@@ -77,24 +77,28 @@ class qLogEI(object):
         self.replay_buffer = ReplayBufferNoState(self.env.act_size, self.replay_buffer_size)
         return
 
-    def sample_from_replay_buffer(self):
-        actions, rewards = self.replay_buffer.sample(self.replay_buffer.size)
-        return actions, rewards
-
     def policy_update_and_select_actions(self):
         print("qLogEI: Executing policy update ...")
         bounds = torch.stack([-torch.ones(self.env.act_size), torch.ones(self.env.act_size)]).to(device=device, dtype=torch.double)
 
-        actions, rewards = self.sample_from_replay_buffer()
-        actions = actions.to(device=device, dtype=torch.double)
-        rewards = rewards.to(device=device, dtype=torch.double)
-        train_rewards = (rewards - rewards.mean()) / rewards.std()
-        
+        acts = self.replay_buffer.act[:self.replay_buffer.size]
+        rews = self.replay_buffer.rew[:self.replay_buffer.size]
+
+        dedup_tol = 1e-4
+        keep = []
+        for i in range(acts.shape[0]):
+            if not keep or np.abs(acts[keep] - acts[i]).max(axis=1).min() >= dedup_tol:
+                keep.append(i)
+        acts, rews = acts[keep], rews[keep]
+
+        actions = torch.from_numpy(acts).to(device=device, dtype=torch.double)
+        rewards = torch.from_numpy(rews).to(device=device, dtype=torch.double)
+
         print( "qLogEI: Setting up Gaussian process ...")
         likelihood = GaussianLikelihood(noise_constraint=Interval(1e-8, 1e-3)).to(device=device, dtype=torch.double)
         model = SingleTaskGP(
             actions,
-            train_rewards,
+            rewards,
             likelihood=likelihood,
             input_transform=Normalize(d=actions.shape[1], bounds=bounds),
             outcome_transform=Standardize(m=1),
@@ -108,7 +112,7 @@ class qLogEI(object):
             model.eval()
 
         print( "qLogEI: Creating acquisition function ...")
-        log_ei = qLogExpectedImprovement(model, train_rewards.max())
+        log_ei = qLogExpectedImprovement(model, rewards.max())
         
         print( "qLogEI: Optimizing over acquisition ...")
         select_actions, _ = optimize_acqf(
