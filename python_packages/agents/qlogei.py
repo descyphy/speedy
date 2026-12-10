@@ -8,6 +8,7 @@ from gpytorch.likelihoods import GaussianLikelihood
 from gpytorch.mlls import ExactMarginalLogLikelihood
 from botorch.acquisition import qLogExpectedImprovement
 from botorch.exceptions import BadInitialCandidatesWarning
+from botorch.exceptions.errors import ModelFittingError
 from botorch.models.transforms.input import Normalize
 from botorch.models.transforms.outcome import Standardize
 from botorch.fit import fit_gpytorch_mll
@@ -100,7 +101,11 @@ class qLogEI(object):
         ).to(device=device, dtype=torch.double)
         
         mll = ExactMarginalLogLikelihood(model.likelihood, model)
-        fit_gpytorch_mll(mll)
+        try:
+            fit_gpytorch_mll(mll)
+        except ModelFittingError:
+            print("qLogEI: Warning! GP fit failed, using default hyperparameters")
+            model.eval()
 
         print( "qLogEI: Creating acquisition function ...")
         log_ei = qLogExpectedImprovement(model, train_rewards.max())
